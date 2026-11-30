@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="192 192 640 640">
+  <!-- 또또파일변환기: a conversion arrow carrying the DDODDO COMPANY four squares (magenta: file conversion) -->
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="330" y1="780" x2="660" y2="320">
+    <stop offset="0" stop-color="#7A1650"/><stop offset="1" stop-color="#C93A86"/>
+  </linearGradient></defs>
+  <path fill="url(#g)" stroke="url(#g)" stroke-width="24" stroke-linejoin="round"
+        d="M216 404H612V252L816 512L612 772V620H216Z"/>
+  <path fill="#F7E4EF" d="M250 478h69v69h-69zM347 478h69v69h-69zM444 478h69v69h-69zM541 478h69v69h-69z"/>
+</svg>

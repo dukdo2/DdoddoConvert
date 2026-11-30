@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DdoddoConvert.App/DdoddoConvert.App.csproj" />
+    <Project Path="src/DdoddoConvert.Cli/DdoddoConvert.Cli.csproj" />
+    <Project Path="src/DdoddoConvert.Core/DdoddoConvert.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DdoddoConvert.Tests/DdoddoConvert.Tests.csproj" />
+  </Folder>
+</Solution>

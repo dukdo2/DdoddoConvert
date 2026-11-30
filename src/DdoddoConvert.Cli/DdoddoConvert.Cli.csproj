@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ddcv</AssemblyName>
+    <RootNamespace>DdoddoConvert.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DdoddoConvert.Core\DdoddoConvert.Core.csproj" />
+  </ItemGroup>
+</Project>
