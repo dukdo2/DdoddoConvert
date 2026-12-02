@@ -1,4 +1,4 @@
-﻿<Window x:Class="DdoddoConvert.App.MainWindow"
+<Window x:Class="DdoddoConvert.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="또또파일변환기" Width="760" Height="680" MinWidth="620" MinHeight="560"
@@ -110,6 +110,8 @@
                 <TextBlock x:Name="CrossLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Top" Margin="0,6,12,0" MinWidth="64"/>
                 <WrapPanel x:Name="CrossPanel"/>
             </StackPanel>
+            <CheckBox x:Name="CombinePdf" Content="한 PDF 파일로 묶기 (파일 이름 순서)" IsChecked="True" Visibility="Collapsed"
+                      Margin="0,4,0,4" VerticalContentAlignment="Center" Checked="OnCombineChanged" Unchecked="OnCombineChanged"/>
             <TextBlock x:Name="TargetEmpty" Text="파일을 넣으면 고를 수 있는 확장자가 나타납니다." Foreground="{StaticResource Muted}"/>
             <TextBlock x:Name="NoteText" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,2,0,0"/>
         </StackPanel>

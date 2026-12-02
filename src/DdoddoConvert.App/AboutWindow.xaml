@@ -48,7 +48,8 @@
                 <Button Style="{StaticResource TextLink}" Content="다른 프로그램 더 보기" Click="More_Click" Margin="0,0,12,0"/>
                 <Button Style="{StaticResource TextLink}" Content="GitHub 저장소" Click="Repo_Click" Margin="0,0,12,0"/>
                 <Button Style="{StaticResource TextLink}" Content="라이선스" Click="License_Click" Margin="0,0,12,0"/>
-                <Button Style="{StaticResource TextLink}" Content="문제 신고 (메일)" Click="Report_Click"/>
+                <Button Style="{StaticResource TextLink}" Content="문제 신고 (메일)" Click="Report_Click" Margin="0,0,12,0"/>
+                <Button Style="{StaticResource TextLink}" Content="오류 기록" Click="Log_Click" ToolTip="변환하지 못한 이유를 적어 둔 파일 (이 PC에만 있습니다)"/>
             </WrapPanel>
         </DockPanel>
     </StackPanel>

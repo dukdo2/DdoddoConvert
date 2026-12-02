@@ -1,4 +1,4 @@
-using DdoddoConvert.Core.Update;
+﻿using DdoddoConvert.Core.Update;
 
 namespace DdoddoConvert.Tests;
 
@@ -67,5 +67,23 @@ public class UpdateTests
         await Assert.ThrowsAsync<UpdateException>(() => UpdateService.DownloadAsync(noHash));
         var elsewhere = noHash with { AssetUrl = "https://example.com/a-setup.exe", Sha256 = new string('a', 64) };
         await Assert.ThrowsAsync<UpdateException>(() => UpdateService.DownloadAsync(elsewhere));
+    }
+
+    [Fact]
+    public void WhatsNewShowsOnlyTheInstalledReleases()
+    {
+        static ReleaseInfo R(string v) => new(V(v), "v" + v, "notes " + v, "a-setup.exe", "https://github.com/dukdo2/DdoddoConvert/x", 1, null);
+        var all = new[] { R("1.0.0-beta.1"), R("1.0.0-beta.2"), R("1.0.0-beta.3"), R("1.0.0"), R("1.0.1") };
+        var got = UpdateService.InstalledSince(all, V("1.0.0-beta.1"), V("1.0.0"));
+        Assert.Equal(["1.0.0", "1.0.0-beta.3", "1.0.0-beta.2"], got.Select(r => r.Version.ToString()));
+        Assert.Empty(UpdateService.InstalledSince(all, V("1.0.1"), V("1.0.1")));
+    }
+
+    [Fact]
+    public void WhatsNewTakesTheChangesSection()
+    {
+        var notes = "## 설치\n- setup.exe 받기\n\n## 바뀐 점\n- 그림 여러 장을 PDF 하나로\n- **빨라짐**\n\n## 알려진 문제\n- 없음";
+        Assert.Equal("- 그림 여러 장을 PDF 하나로\n- **빨라짐**", UpdateService.ChangesSection(notes).Replace("\r\n", "\n"));
+        Assert.Equal("그냥 설명", UpdateService.ChangesSection("그냥 설명\n"));
     }
 }

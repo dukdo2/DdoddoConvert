@@ -10,7 +10,7 @@ public sealed class ImageEngine : IEngine
     public bool CanConvert(FileFormat from, FileFormat to) =>
         from.Category == Category.Image && FormatCatalog.ImageOut.Contains(to.Id) && from != to;
 
-    static MagickFormat ToMagick(FileFormat f) => f.Id switch
+    internal static MagickFormat ToMagick(FileFormat f) => f.Id switch
     {
         "png" => MagickFormat.Png,
         "jpg" => MagickFormat.Jpeg,

@@ -11,7 +11,7 @@
     <ArtifactsPath>$(LOCALAPPDATA)\DdoddoConvert.build</ArtifactsPath>
     <Company>DdoddoConvert</Company>
     <Product>DdoddoConvert</Product>
-    <Version>1.0.0-beta.1</Version>
+    <Version>1.0.0-beta.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
   </PropertyGroup>

@@ -26,16 +26,27 @@ public sealed class Converter
     public bool HasFfmpeg => ffmpeg.IsAvailable;
     public static bool HasOffice(DocFamily f) => OfficeEngine.Has(f);
 
-    IEngine? EngineFor(FileFormat from, FileFormat to) => from.Category != to.Category
-        ? (docImage.CanConvert(from, to) ? docImage : null)
-        : from.Category switch
+    /// <summary>
+    /// While the returned object is held, Word/Excel/PowerPoint stay open between documents instead of
+    /// starting again for every file. Dispose it when the batch is done.
+    /// </summary>
+    public IDisposable KeepOfficeOpen() => OfficeEngine.KeepOpen();
+
+    IEngine? EngineFor(FileFormat from, FileFormat to)
     {
-        Category.Image => image.CanConvert(from, to) ? image : null,
-        Category.Audio or Category.Video =>
-            ffmpeg.CanConvert(from, to) ? ffmpeg : windowsMedia.CanConvert(from, to) ? windowsMedia : null,
-        Category.Document => office.CanConvert(from, to) ? office : null,
-        _ => null,
-    };
+        if (from.Category == Category.Video && to.Category == Category.Audio)   // the sound of a video
+            return ffmpeg.CanConvert(from, to) ? ffmpeg : windowsMedia.CanConvert(from, to) ? windowsMedia : null;
+        if (from.Category != to.Category)
+            return docImage.CanConvert(from, to) ? docImage : null;
+        return from.Category switch
+        {
+            Category.Image => image.CanConvert(from, to) ? image : null,
+            Category.Audio or Category.Video =>
+                ffmpeg.CanConvert(from, to) ? ffmpeg : windowsMedia.CanConvert(from, to) ? windowsMedia : null,
+            Category.Document => office.CanConvert(from, to) ? office : null,
+            _ => null,
+        };
+    }
 
     /// <summary>Output formats offered for one input format, in screen order.</summary>
     public IReadOnlyList<FileFormat> TargetsFor(FileFormat from)
@@ -52,11 +63,12 @@ public sealed class Converter
                 _ => FormatCatalog.PowerPointOut,
             },
         };
-        // Then the other side: documents to pictures, pictures to documents.
+        // Then the other side: documents to pictures, pictures to documents, videos to their sound.
         string[] cross = from.Category switch
         {
             Category.Document => DocImageEngine.DocToImage,
             Category.Image => DocImageEngine.ImageToDoc,
+            Category.Video => FormatCatalog.AudioOut,
             _ => [],
         };
         return order.Concat(cross).Select(FormatCatalog.Get).Where(to => EngineFor(from, to) is not null).ToList();
@@ -78,9 +90,30 @@ public sealed class Converter
             .ToList();
     }
 
+    /// <summary>
+    /// How many files of this kind can be converted at the same time. Office and video work one at a
+    /// time (Office is one program; video already uses the whole graphics chip); pictures and sound
+    /// are spread over the processor cores.
+    /// </summary>
+    public static int Parallelism(FileFormat from, FileFormat to)
+    {
+        if (from.Category == Category.Document && from.Id != "pdf") return 1;          // Office
+        if (to.Category == Category.Document && to.Id != "pdf") return 1;              // Office (image -> docx, pdf -> word)
+        if (from.Category == Category.Document && to.Category == Category.Document) return 1;
+        if (from.Category == Category.Video) return 1;
+        int cores = Environment.ProcessorCount;
+        return from.Category switch
+        {
+            Category.Image => Math.Clamp(cores / 2, 1, 4),
+            Category.Audio => Math.Clamp(cores / 4, 1, 2),
+            _ => Math.Clamp(cores / 4, 1, 2),                                           // pdf -> pictures
+        };
+    }
+
     /// <summary>Things worth knowing before converting, e.g. "only the first sheet is kept".</summary>
     public static string? NoteFor(FileFormat from, FileFormat to) => (from.Id, to.Id) switch
     {
+        _ when from.Category == Category.Video && to.Category == Category.Audio => "영상의 소리만 뽑아 음원 파일로 만듭니다. 소리가 없는 영상은 바꿀 수 없습니다.",
         (_, "csv") when from.Family == DocFamily.Excel => "CSV에는 첫 번째 시트의 값만 저장됩니다.",
         (_, "jpg" or "png") when from.Category == Category.Document => "한 쪽마다 그림 파일이 하나씩 만들어집니다. 여러 쪽이면 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.",
         (_, "pdf" or "docx") when from.Category == Category.Image => "그림 한 장이 문서 한 쪽에 들어갑니다.",
@@ -92,8 +125,30 @@ public sealed class Converter
         _ => null,
     };
 
+    // Office, the Windows media converter, the Windows PDF reader and the picture engine cannot use
+    // paths of 260 characters or more, even where Windows itself allows them.
+    internal const int MaxShortPath = 259;
+    internal const string LongPathMessage = "파일 경로가 너무 깁니다(260자 이상). 파일을 더 짧은 경로의 폴더로 옮기거나 [다른 폴더]에 저장해 주세요.";
+
     public async Task<ConversionResult> ConvertAsync(string input, FileFormat from, FileFormat to, string? outputFolder,
         IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        using var reservations = new Reservations();
+        var error = new System.Runtime.CompilerServices.StrongBox<Exception?>();
+        var result = await ConvertCoreAsync(input, from, to, outputFolder, progress, error, ct);
+        if (!result.Success && result.Message != "취소했습니다." && !result.Message.StartsWith("이미 "))
+            ErrorLog.Write($"{Path.GetFileName(input)} ({from.Id}, {SizeOf(input)}) -> {to.Id}: {result.Message}", error.Value);
+        return result;
+    }
+
+    static string SizeOf(string path)
+    {
+        try { return new FileInfo(path).Length.ToString("N0") + " B"; }
+        catch (Exception) { return "?"; }
+    }
+
+    async Task<ConversionResult> ConvertCoreAsync(string input, FileFormat from, FileFormat to, string? outputFolder,
+        IProgress<double>? progress, System.Runtime.CompilerServices.StrongBox<Exception?> lastError, CancellationToken ct)
     {
         if (from == to)
         {
@@ -110,6 +165,7 @@ public sealed class Converter
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                lastError.Value = ex;
                 return new(input, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
             }
         }
@@ -128,8 +184,13 @@ public sealed class Converter
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            lastError.Value = ex;
             return new(input, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
         }
+        // Page files ("name-12.png") are a few characters longer than the planned name.
+        int extra = from.Category == Category.Document && to.Category == Category.Image ? 6 : 0;
+        if ((Path.GetFullPath(input).Length > MaxShortPath || output.Length + extra > MaxShortPath))
+            return new(input, null, false, LongPathMessage);
 
         IReadOnlyList<string>? written = null;
         try
@@ -147,21 +208,93 @@ public sealed class Converter
         catch (ConversionException ex)
         {
             CleanUp(output, written);
+            lastError.Value = ex;
             return new(input, null, false, ex.Message);
         }
         catch (Exception ex)
         {
             CleanUp(output, written);
+            lastError.Value = ex;
             return new(input, null, false, "변환하지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")");
+        }
+    }
+
+    /// <summary>
+    /// Puts several pictures into one PDF, one picture per page, in the order given.
+    /// The file is named after the first picture ("사진 외 3장.pdf").
+    /// </summary>
+    public async Task<ConversionResult> CombineToPdfAsync(IReadOnlyList<(string Path, FileFormat Format)> pictures, string? outputFolder,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (pictures.Count == 0) return new("", null, false, "묶을 그림이 없습니다.");
+        var first = pictures[0].Path;
+        if (pictures.FirstOrDefault(p => Path.GetFullPath(p.Path).Length > MaxShortPath).Path is { } tooLong)
+            return new(tooLong, null, false, LongPathMessage + " (" + Path.GetFileName(tooLong) + ")");
+        using var reservations = new Reservations();
+        string output;
+        try
+        {
+            string folder = outputFolder ?? Path.GetDirectoryName(Path.GetFullPath(first))!;
+            Directory.CreateDirectory(folder);
+            var name = Path.GetFileNameWithoutExtension(first) + (pictures.Count > 1 ? $" 외 {pictures.Count - 1}장" : "");
+            output = UniquePath(folder, name, ".pdf");
+            if (output.Length > MaxShortPath) return new(first, null, false, LongPathMessage);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorLog.Write($"PDF 묶기 ({pictures.Count}장): 폴더에 쓸 수 없음", ex);
+            return new(first, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+        }
+        try
+        {
+            await ImagePdf.CombineAsync(pictures, output, progress, ct);
+            ct.ThrowIfCancellationRequested();
+            await ImagePdf.VerifyAsync(output, pictures.Count);
+            return new(first, output, true, $"완료 ({pictures.Count}쪽)");
+        }
+        catch (OperationCanceledException)
+        {
+            TryDelete(output);
+            return new(first, null, false, "취소했습니다.");
+        }
+        catch (Exception ex)
+        {
+            TryDelete(output);
+            var msg = ex is ConversionException ? ex.Message : "PDF로 묶지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")";
+            ErrorLog.Write($"PDF 묶기 ({pictures.Count}장, 첫 파일 {Path.GetFileName(first)}): {msg}", ex);
+            return new(first, null, false, msg);
+        }
+    }
+
+    // ---------- output names ----------
+
+    // Names handed out to conversions still running, so two files converted at the same time
+    // ("a.png" and "a.jpg" both to WEBP) never get the same new name.
+    static readonly HashSet<string> reserved = new(StringComparer.OrdinalIgnoreCase);
+    static readonly AsyncLocal<Reservations?> scope = new();
+
+    sealed class Reservations : IDisposable
+    {
+        readonly Reservations? outer = scope.Value;
+        internal readonly List<string> Paths = [];
+        public Reservations() => scope.Value = this;
+        public void Dispose()
+        {
+            lock (reserved) foreach (var p in Paths) reserved.Remove(p);
+            scope.Value = outer;
         }
     }
 
     internal static string UniquePath(string folder, string name, string ext)
     {
-        var p = Path.Combine(folder, name + ext);
-        for (int i = 2; File.Exists(p) || Directory.Exists(p); i++)
-            p = Path.Combine(folder, $"{name} ({i}){ext}");
-        return p;
+        lock (reserved)
+        {
+            var p = Path.Combine(folder, name + ext);
+            for (int i = 2; File.Exists(p) || Directory.Exists(p) || reserved.Contains(p); i++)
+                p = Path.Combine(folder, $"{name} ({i}){ext}");
+            if (scope.Value is { } s) { reserved.Add(p); s.Paths.Add(p); }
+            return p;
+        }
     }
 
     static void CleanUp(string output, IReadOnlyList<string>? written)

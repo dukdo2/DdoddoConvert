@@ -12,10 +12,11 @@ public sealed class WindowsMediaEngine : IEngine
     internal static readonly string[] AudioOut = ["mp3", "wav", "m4a", "flac", "wma"];
     internal static readonly string[] VideoOut = ["mp4", "wmv"];
 
-    public bool CanConvert(FileFormat from, FileFormat to) => from != to && from.Category == to.Category && from.Category switch
+    public bool CanConvert(FileFormat from, FileFormat to) => from != to && (from.Category, to.Category) switch
     {
-        Category.Audio => AudioOut.Contains(to.Id),
-        Category.Video => VideoOut.Contains(to.Id),
+        (Category.Audio, Category.Audio) => AudioOut.Contains(to.Id),
+        (Category.Video, Category.Video) => VideoOut.Contains(to.Id),
+        (Category.Video, Category.Audio) => AudioOut.Contains(to.Id),     // the sound of a video
         _ => false,
     };
 
@@ -34,6 +35,8 @@ public sealed class WindowsMediaEngine : IEngine
     public async Task<IReadOnlyList<string>?> ConvertAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
     {
         var src = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(input));
+        if (from.Category == Category.Video && to.Category == Category.Audio && !await HasSound(src))
+            throw new ConversionException("이 영상에는 소리가 없어 음원으로 바꿀 수 없습니다.");
         var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var dst = await folder.CreateFileAsync(Path.GetFileName(output), CreationCollisionOption.FailIfExists);
 
@@ -67,6 +70,12 @@ public sealed class WindowsMediaEngine : IEngine
             throw new ConversionException("변환 중 오류가 났습니다. 파일이 손상되었을 수 있습니다.", ex);
         }
         return null;
+    }
+
+    static async Task<bool> HasSound(StorageFile src)
+    {
+        try { return (await MediaEncodingProfile.CreateFromFileAsync(src)).Audio is not null; }
+        catch { return true; }   // unknown: let the converter try and report its own error
     }
 
     static async Task<MediaEncodingProfile?> ExplicitVideoProfile(StorageFile src, FileFormat to)

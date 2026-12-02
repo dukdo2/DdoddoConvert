@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -6,7 +6,10 @@ using System.Text.Json;
 namespace DdoddoConvert.Core.Update;
 
 /// <summary>A published release on GitHub that carries a setup file.</summary>
-public sealed record ReleaseInfo(AppVersion Version, string Tag, string Notes, string AssetName, string AssetUrl, long AssetSize, string? Sha256);
+public sealed record ReleaseInfo(AppVersion Version, string Tag, string Notes, string AssetName, string AssetUrl, long AssetSize, string? Sha256)
+{
+    public DateTime? Published { get; init; }
+}
 
 public sealed class UpdateException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -36,7 +39,22 @@ public static class UpdateService
     }
 
     /// <summary>The newest release this program should move to, or null when up to date.</summary>
-    public static async Task<ReleaseInfo?> FindNewerAsync(CancellationToken ct = default)
+    public static async Task<ReleaseInfo?> FindNewerAsync(CancellationToken ct = default) =>
+        PickNewer(await GetReleasesAsync(ct), AppVersion.Current);
+
+    /// <summary>The releases installed by the last update (newer than <paramref name="from"/>, up to this version), newest first.</summary>
+    public static async Task<List<ReleaseInfo>> GetInstalledSinceAsync(AppVersion from, CancellationToken ct = default)
+    {
+        // Screen tests only: release notes from a local file instead of GitHub (nothing is downloaded from it).
+        if (Environment.GetEnvironmentVariable("DDC_TEST_RELEASES") is { Length: > 0 } local && File.Exists(local))
+            return InstalledSince(ParseReleases(await File.ReadAllTextAsync(local, ct)), from, AppVersion.Current);
+        return InstalledSince(await GetReleasesAsync(ct), from, AppVersion.Current);
+    }
+
+    public static List<ReleaseInfo> InstalledSince(IEnumerable<ReleaseInfo> releases, AppVersion from, AppVersion current) =>
+        releases.Where(r => r.Version > from && r.Version <= current).OrderByDescending(r => r.Version).ToList();
+
+    static async Task<List<ReleaseInfo>> GetReleasesAsync(CancellationToken ct)
     {
         string json;
         try { json = await Http.GetStringAsync(ReleasesApi, ct); }
@@ -44,7 +62,20 @@ public static class UpdateService
         {
             throw new UpdateException("업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.", e);
         }
-        return PickNewer(ParseReleases(json), AppVersion.Current);
+        return ParseReleases(json);
+    }
+
+    /// <summary>The "## 바뀐 점" section of release notes, or all of them when there is none.</summary>
+    public static string ChangesSection(string notes)
+    {
+        var lines = notes.Replace("\r\n", "\n").Split('\n');
+        int start = Array.FindIndex(lines, l => l.TrimStart().StartsWith("## ") && l.Contains("바뀐 점"));
+        if (start < 0) return notes.Trim();
+        var sb = new System.Text.StringBuilder();
+        for (int i = start + 1; i < lines.Length && !lines[i].TrimStart().StartsWith("## "); i++)
+            sb.AppendLine(lines[i]);
+        var section = sb.ToString().Trim();
+        return section.Length > 0 ? section : notes.Trim();
     }
 
     public static ReleaseInfo? PickNewer(IEnumerable<ReleaseInfo> releases, AppVersion current) =>
@@ -74,8 +105,10 @@ public static class UpdateService
                 var digest = Str(a, "digest");
                 var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                     ? digest["sha256:".Length..].ToLowerInvariant() : null;
+                DateTime? published = DateTime.TryParse(Str(r, "published_at"), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var p) ? p : null;
                 list.Add(new ReleaseInfo(version, tag, Str(r, "body") ?? "", name, url,
-                    a.TryGetProperty("size", out var size) && size.TryGetInt64(out var n) ? n : 0, sha));
+                    a.TryGetProperty("size", out var size) && size.TryGetInt64(out var n) ? n : 0, sha) { Published = published });
                 break;
             }
         }

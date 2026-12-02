@@ -35,10 +35,11 @@ public sealed partial class FfmpegEngine : IEngine
         return null;
     }
 
-    public bool CanConvert(FileFormat from, FileFormat to) => IsAvailable && from != to && from.Category == to.Category && from.Category switch
+    public bool CanConvert(FileFormat from, FileFormat to) => IsAvailable && from != to && (from.Category, to.Category) switch
     {
-        Category.Audio => FormatCatalog.AudioOut.Contains(to.Id),
-        Category.Video => FormatCatalog.VideoOut.Contains(to.Id),
+        (Category.Audio, Category.Audio) => FormatCatalog.AudioOut.Contains(to.Id),
+        (Category.Video, Category.Video) => FormatCatalog.VideoOut.Contains(to.Id),
+        (Category.Video, Category.Audio) => FormatCatalog.AudioOut.Contains(to.Id),   // the sound of a video ("-vn")
         _ => false,
     };
 

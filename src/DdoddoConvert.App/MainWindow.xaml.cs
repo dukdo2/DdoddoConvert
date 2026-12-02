@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -205,7 +205,7 @@ public partial class MainWindow : Window
             (t.Category == category ? TargetPanel : CrossPanel).Children.Add(chip);
         }
         CrossSection.Visibility = CrossPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CrossLabel.Text = category == Category.Document ? "이미지로" : "문서로";
+        CrossLabel.Text = category switch { Category.Document => "이미지로", Category.Video => "소리만", _ => "문서로" };
         TargetEmpty.Visibility = targets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         TargetEmpty.Text = !hasFiles
             ? "파일을 넣으면 고를 수 있는 확장자가 나타납니다."
@@ -220,11 +220,21 @@ public partial class MainWindow : Window
         if (b.Child is TextBlock t) t.Foreground = brush;
     }
 
+    bool Combining => SelectedTarget?.Id == "pdf" && category == Category.Image && rows.Count > 1 && CombinePdf.IsChecked == true;
+
+    void OnCombineChanged(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded) UpdateNote();   // the XAML sets IsChecked before the rest of the window exists
+    }
+
     void UpdateNote()
     {
         var to = SelectedTarget;
+        CombinePdf.Visibility = to?.Id == "pdf" && category == Category.Image && rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         string? note = null;
-        if (to is not null)
+        if (Combining)
+            note = $"그림 {rows.Count}장을 파일 이름 순서로 PDF 한 파일에 넣습니다. 한 장이 한 쪽이 됩니다.";
+        else if (to is not null)
             note = rows.Select(r => Converter.NoteFor(r.File.Format!, to)).FirstOrDefault(n => n is not null);
         NoteText.Text = note ?? "";
         NoteText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
@@ -258,22 +268,98 @@ public partial class MainWindow : Window
         var to = SelectedTarget;
         if (to is null || rows.Count == 0) return;
         string? folder = OtherFolder.IsChecked == true ? otherFolder : null;
+        if (!CheckBeforeConverting(to, folder)) return;
 
         cts = new CancellationTokenSource();
         SetBusy(true);
-        var list = rows.ToList();
-        int ok = 0, fail = 0;
-        foreach (var r in list) { r.Status = "기다리는 중"; r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        try
+        {
+            if (Combining) await CombineAsync(folder, cts.Token);
+            else await ConvertEachAsync(to, folder, cts.Token);
+        }
+        finally
+        {
+            cts.Dispose();
+            cts = null;
+            SetBusy(false);
+            OpenFolderButton.Visibility = lastOutputFolder is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
 
-        for (int i = 0; i < list.Count; i++)
+    /// <summary>Folders that cannot be written and drives that may fill up, before anything starts.</summary>
+    bool CheckBeforeConverting(FileFormat to, string? folder)
+    {
+        var folders = folder is not null
+            ? [folder]
+            : rows.Select(r => System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(r.Path))!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var f in folders)
+        {
+            if (Preflight.CannotWrite(f) is { } problem)
+            {
+                MessageBox.Show(this, $"{problem}\n{f}\n\n[다른 폴더]를 골라 저장할 곳을 바꿔 주세요.", "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+        }
+        var shortfalls = Preflight.SpaceShortfalls(rows.Select(r => (r.Path, r.File.Format!)), to, folder);
+        if (shortfalls.Count > 0)
+        {
+            var lines = string.Join("\n", shortfalls.Select(s => $"{s.Drive} 남은 공간 {FileSize(s.Free)}, 필요할 수 있는 공간 약 {FileSize(s.Need)}"));
+            var answer = MessageBox.Show(this, $"저장할 드라이브의 공간이 모자랄 수 있습니다.\n{lines}\n\n그래도 바꿀까요?", "또또파일변환기",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return false;
+        }
+        return true;
+    }
+
+    static string FileSize(long b) => b >= 1024L * 1024 * 1024 ? $"{b / 1024.0 / 1024 / 1024:0.#} GB" : $"{b / 1024.0 / 1024:0} MB";
+
+    async Task CombineAsync(string? folder, CancellationToken ct)
+    {
+        var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
+        foreach (var r in list) { r.Status = "PDF에 넣는 중"; r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        StatusText.Text = $"그림 {list.Count}장을 PDF로 묶는 중";
+        var progress = new Progress<double>(p => Progress.Value = p);
+        var result = await converter.CombineToPdfAsync(list.Select(r => (r.Path, r.File.Format!)).ToList(), folder, progress, ct);
+        foreach (var r in list)
+        {
+            r.Output = result.Output;
+            r.Status = result.Success ? $"PDF에 넣었습니다: {System.IO.Path.GetFileName(result.Output)}" : result.Message;
+            r.StatusBrush = (Brush)FindResource(result.Success ? "Good" : "Bad");
+        }
+        if (result.Success) lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
+        Progress.Value = 1;
+        StatusText.Text = result.Success ? $"완료: {System.IO.Path.GetFileName(result.Output)} ({list.Count}쪽)" : result.Message;
+    }
+
+    /// <summary>
+    /// Each file on its own. Several run at the same time where that helps (pictures, sound); Office keeps
+    /// running between documents. Everything here runs on the window's thread, so no locking is needed.
+    /// </summary>
+    async Task ConvertEachAsync(FileFormat to, string? folder, CancellationToken ct)
+    {
+        var list = rows.ToList();
+        int ok = 0, fail = 0, finished = 0;
+        var parts = new double[list.Count];
+        foreach (var r in list) { r.Status = "기다리는 중"; r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        int width = list.Select(r => Converter.Parallelism(r.File.Format!, to)).DefaultIfEmpty(1).Min();
+        using var keepOffice = converter.KeepOfficeOpen();
+
+        void Show(string? name = null) =>
+            StatusText.Text = $"{finished}/{list.Count} 완료" + (name is null ? "" : $"  ·  {name}");
+
+        async Task One(int i)
         {
             var r = list[i];
-            if (cts.IsCancellationRequested) { r.Status = "취소했습니다."; continue; }
             r.Status = "바꾸는 중";
-            StatusText.Text = $"{i + 1}/{list.Count}  {r.Name}";
-            int index = i;
-            var progress = new Progress<double>(p => Progress.Value = (index + Math.Clamp(p, 0, 1)) / list.Count);
-            var result = await converter.ConvertAsync(r.Path, r.File.Format!, to, folder, progress, cts.Token);
+            Show(r.Name);
+            var progress = new Progress<double>(p =>
+            {
+                parts[i] = Math.Clamp(p, 0, 1);
+                Progress.Value = parts.Sum() / list.Count;
+            });
+            var result = await converter.ConvertAsync(r.Path, r.File.Format!, to, folder, progress, ct);
+            parts[i] = 1;
+            finished++;
             if (result.Success)
             {
                 ok++;
@@ -288,17 +374,26 @@ public partial class MainWindow : Window
                 r.Status = result.Message;
                 r.StatusBrush = (Brush)FindResource(result.Message.StartsWith("이미") ? "Muted" : "Bad");
             }
-            Progress.Value = (i + 1.0) / list.Count;
+            Progress.Value = parts.Sum() / list.Count;
+            Show();
         }
 
-        bool cancelled = cts.IsCancellationRequested;
-        cts.Dispose();
-        cts = null;
-        SetBusy(false);
-        StatusText.Text = cancelled ? $"취소했습니다. 완료 {ok}개" : fail == 0 ? $"완료 {ok}개" : $"완료 {ok}개, 못 바꾼 파일 {fail}개";
-        OpenFolderButton.Visibility = lastOutputFolder is null ? Visibility.Collapsed : Visibility.Visible;
-    }
+        var running = new List<Task>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                for (int j = i; j < list.Count; j++) list[j].Status = "취소했습니다.";
+                break;
+            }
+            running.Add(One(i));
+            if (running.Count >= width) running.Remove(await Task.WhenAny(running));
+        }
+        await Task.WhenAll(running);
 
+        bool cancelled = ct.IsCancellationRequested;
+        StatusText.Text = cancelled ? $"취소했습니다. 완료 {ok}개" : fail == 0 ? $"완료 {ok}개" : $"완료 {ok}개, 못 바꾼 파일 {fail}개";
+    }
     void SetBusy(bool busy)
     {
         CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -342,4 +437,13 @@ public partial class MainWindow : Window
         }
         base.OnClosing(e);
     }
+}
+
+/// <summary>"사진2" before "사진10", the way Windows Explorer sorts names.</summary>
+sealed class NaturalComparer : IComparer<string>
+{
+    public static readonly NaturalComparer Instance = new();
+    [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int StrCmpLogicalW(string a, string b);
+    public int Compare(string? a, string? b) => StrCmpLogicalW(a ?? "", b ?? "");
 }

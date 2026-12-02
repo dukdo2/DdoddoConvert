@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using DdoddoConvert.Core.Update;
 
 namespace DdoddoConvert.App;
@@ -17,6 +18,7 @@ public partial class MainWindow
     BannerMode banner;
     string? downloadedSetup;
     bool checking;
+    AppVersion? updatedFrom;
 
     static string StateDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DdoddoConvert");
     static string LastRunFile => Path.Combine(StateDir, "last-run-version.txt");
@@ -42,6 +44,7 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (lastRun is not null && lastRun < current)
         {
+            updatedFrom = lastRun;
             ShowBanner(BannerMode.JustUpdated, $"또또파일변환기 {current.Display}(으)로 업데이트했습니다.", "바뀐 점 보기");
             return;
         }
@@ -112,12 +115,39 @@ public partial class MainWindow
                     StatusText.Text = "업데이트를 시작하지 못했습니다. 다음에 다시 시도합니다.";
                 }
                 break;
+            case BannerMode.JustUpdated when updatedFrom is { } from:
+                OnBannerLater(sender, e);
+                _ = ShowWhatsNewAsync(from);
+                break;
             case BannerMode.OpenReleasePage:
             case BannerMode.JustUpdated:
-                Process.Start(new ProcessStartInfo(UpdateService.ReleasesUrl) { UseShellExecute = true });
+                OpenReleasePage();
                 OnBannerLater(sender, e);
                 break;
         }
+    }
+
+    static void OpenReleasePage() =>
+        Process.Start(new ProcessStartInfo(UpdateService.ReleasesUrl) { UseShellExecute = true });
+
+    /// <summary>"바뀐 점 보기" after an update: the notes of the versions just installed, in a window.</summary>
+    async Task ShowWhatsNewAsync(AppVersion from)
+    {
+        List<ReleaseInfo> installed;
+        try
+        {
+            Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            installed = await UpdateService.GetInstalledSinceAsync(from);
+        }
+        catch (Exception ex) when (ex is UpdateException or System.Text.Json.JsonException)
+        {
+            Mouse.OverrideCursor = null;
+            MessageBox.Show(this, "바뀐 점을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.", "바뀐 점", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        Mouse.OverrideCursor = null;
+        if (installed.Count > 0) NotesWindow.ShowInstalled(this, installed);
+        else OpenReleasePage();
     }
 
     void OnAbout(object sender, RoutedEventArgs e) => AboutWindow.Show(this, focusSupport: false, () => CheckAsync(manual: true));

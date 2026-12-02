@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using DdoddoConvert.Core;
 using DdoddoConvert.Core.Update;
 
 namespace DdoddoConvert.App;
@@ -65,8 +66,21 @@ public partial class AboutWindow : Window
         OpenUrl(File.Exists(local) ? local : UpdateService.RepositoryUrl + "/blob/main/LICENSE.txt");
     }
 
-    void Report_Click(object sender, RoutedEventArgs e) =>
-        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString($"[또또파일변환기 {AppVersion.Current}] 문제 신고")}");
+    void Report_Click(object sender, RoutedEventArgs e)
+    {
+        var body = "어떤 파일을 어떤 형식으로 바꾸려 했는지 적어 주세요.\n\n";
+        if (ErrorLog.FilePath is { } log && File.Exists(log))
+            body += $"오류 기록 파일을 첨부해 주시면 원인을 찾는 데 도움이 됩니다. (파일 이름이 들어 있으니 확인 후 보내 주세요)\n{log}\n";
+        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString($"[또또파일변환기 {AppVersion.Current}] 문제 신고")}&body={Uri.EscapeDataString(body)}");
+    }
+
+    void Log_Click(object sender, RoutedEventArgs e)
+    {
+        if (ErrorLog.FilePath is { } log && File.Exists(log))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{log}\"") { UseShellExecute = true });
+        else
+            MessageBox.Show(this, "아직 기록된 오류가 없습니다.", "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
 
     void Close_Click(object sender, RoutedEventArgs e) => Close();
 
