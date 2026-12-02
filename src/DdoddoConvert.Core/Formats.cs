@@ -1,9 +1,9 @@
-namespace DdoddoConvert.Core;
+﻿namespace DdoddoConvert.Core;
 
 public enum Category { Image, Audio, Video, Document }
 
 /// <summary>Which Office program reads a document format (decides the outputs it can have).</summary>
-public enum DocFamily { None, Word, Excel, PowerPoint }
+public enum DocFamily { None, Word, Excel, PowerPoint, Hangul }
 
 public sealed record FileFormat(string Id, string Name, Category Category, string[] Extensions, DocFamily Family = DocFamily.None)
 {
@@ -62,6 +62,8 @@ public static class FormatCatalog
         D("pptx", "PPTX", DocFamily.PowerPoint, "pptx"),
         D("ppt", "PPT", DocFamily.PowerPoint, "ppt"),
         D("odp", "ODP", DocFamily.PowerPoint, "odp"),
+        D("hwp", "HWP", DocFamily.Hangul, "hwp"),
+        D("hwpx", "HWPX", DocFamily.Hangul, "hwpx"),
     ];
 
     static readonly Dictionary<string, FileFormat> byId = All.ToDictionary(f => f.Id);
@@ -78,6 +80,9 @@ public static class FormatCatalog
 
     /// <summary>Formats that can be read as input (xps, html are output only).</summary>
     public static bool IsInput(FileFormat f) => f.Id is not ("xps" or "html");
+
+    /// <summary>Formats that are only read, never written (Hangul documents).</summary>
+    public static bool IsOutput(FileFormat f) => f.Family != DocFamily.Hangul;
 
     // Outputs per input group, in the order shown on screen.
     internal static readonly string[] ImageOut = ["png", "jpg", "webp", "bmp", "gif", "tiff", "ico", "avif"];
@@ -100,6 +105,7 @@ public static class FormatCatalog
         DocFamily.Word => "Word",
         DocFamily.Excel => "Excel",
         DocFamily.PowerPoint => "PowerPoint",
+        DocFamily.Hangul => "한글",
         _ => "",
     };
 }

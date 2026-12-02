@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 
 namespace DdoddoConvert.Core;
@@ -99,11 +99,15 @@ public static class FormatDetector
 
     static string? OleKind(byte[] b, FileFormat? named)
     {
+        // HWP 5: a "FileHeader" stream that starts with "HWP Document File" (the name alone is not enough).
+        if (Contains(b, b.Length, "HwpSummaryInformation", utf16: true)) return "hwp";
         if (named?.Id is "doc" or "xls" or "ppt") return named.Id;
         // Stream names are stored in UTF-16 in the directory sectors.
         if (Contains(b, b.Length, "WordDocument", utf16: true)) return "doc";
         if (Contains(b, b.Length, "Workbook", utf16: true) || Contains(b, b.Length, "Book", utf16: true)) return "xls";
         if (Contains(b, b.Length, "PowerPoint Document", utf16: true)) return "ppt";
+        // The directory can sit past the first 64 KB in big files: trust an .hwp name for a compound file.
+        if (named?.Id == "hwp") return "hwp";
         return null;
     }
 
@@ -117,6 +121,7 @@ public static class FormatDetector
             {
                 using var r = new StreamReader(mimetype.Open());
                 var m = r.ReadToEnd().Trim();
+                if (m.Contains("hwp+zip", StringComparison.OrdinalIgnoreCase)) return "hwpx";
                 if (m.EndsWith("opendocument.text")) return "odt";
                 if (m.EndsWith("opendocument.spreadsheet")) return "ods";
                 if (m.EndsWith("opendocument.presentation")) return "odp";
@@ -125,6 +130,7 @@ public static class FormatDetector
             if (zip.GetEntry("xl/workbook.xml") is not null)
                 return zip.GetEntry("xl/vbaProject.bin") is not null || named?.Id == "xlsm" ? "xlsm" : "xlsx";
             if (zip.GetEntry("ppt/presentation.xml") is not null) return "pptx";
+            if (zip.GetEntry("Contents/content.hpf") is not null || zip.GetEntry("Contents/section0.xml") is not null) return "hwpx";
         }
         catch (InvalidDataException) { }
         return null;   // an ordinary zip is not something we convert

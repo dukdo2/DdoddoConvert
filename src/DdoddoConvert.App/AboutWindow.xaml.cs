@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using DdoddoConvert.Core;
@@ -80,6 +80,38 @@ public partial class AboutWindow : Window
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{log}\"") { UseShellExecute = true });
         else
             MessageBox.Show(this, "아직 기록된 오류가 없습니다.", "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    System.Windows.Threading.DispatcherTimer? shareTimer;
+
+    /// <summary>Copies the download page of the newest release, with a short confirmation.</summary>
+    void Share_Click(object sender, RoutedEventArgs e)
+    {
+        bool ok = TryCopy(UpdateService.ShareUrl);
+        ShareStatus.Text = ok ? "링크를 복사했어요" : "복사하지 못했어요";
+        ShareStatus.Visibility = Visibility.Visible;
+        shareTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        shareTimer.Stop();
+        shareTimer.Tick -= HideShareStatus;
+        shareTimer.Tick += HideShareStatus;
+        shareTimer.Start();
+    }
+
+    void HideShareStatus(object? sender, EventArgs e)
+    {
+        shareTimer?.Stop();
+        ShareStatus.Visibility = Visibility.Collapsed;
+    }
+
+    // The clipboard can be held by another program for a moment: try a few times.
+    static bool TryCopy(string text)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            try { Clipboard.SetText(text); return true; }
+            catch (System.Runtime.InteropServices.ExternalException) { Thread.Sleep(60); }
+        }
+        return false;
     }
 
     void Close_Click(object sender, RoutedEventArgs e) => Close();

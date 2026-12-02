@@ -1,0 +1,348 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace DdoddoConvert.Core.Engines.Hangul;
+
+/// <summary>
+/// Reads the text, tables and pictures of an HWP 5 document (한글 2002 and later, ".hwp").
+/// Layout (fonts, sizes, positions of floating objects) is not kept.
+/// Format: 한글문서파일형식 5.0 (Hancom, published for anyone to implement).
+/// </summary>
+internal static class HwpReader
+{
+    const int Begin = 0x10;
+    const int TagBinData = Begin + 2;
+    const int TagParaHeader = Begin + 50, TagParaText = Begin + 51, TagCharShape = Begin + 52, TagCtrlHeader = Begin + 55,
+        TagListHeader = Begin + 56, TagShapeComponent = Begin + 60, TagTable = Begin + 61, TagPicture = Begin + 69, TagEquation = Begin + 72;
+    const int TagDocCharShape = Begin + 5, TagDocParaShape = Begin + 9;
+
+    sealed class Rec
+    {
+        public int Tag, Level;
+        public byte[] Data = [];
+        public List<Rec> Children = [];
+    }
+
+    public static HangulDoc Read(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        Cfb cfb;
+        try { cfb = new Cfb(bytes); }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException)
+        { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+
+        var header = cfb.Read("FileHeader");
+        if (header is null || header.Length < 40 || !Encoding.ASCII.GetString(header, 0, 17).StartsWith("HWP Document File"))
+            throw new ConversionException("한글 문서(HWP 5.0 이후)가 아닙니다. 한글 97 이전 문서는 바꿀 수 없습니다.");
+        uint props = BitConverter.ToUInt32(header, 36);
+        bool compressed = (props & 1) != 0;
+        if ((props & 2) != 0) throw new ConversionException("암호가 걸린 한글 문서는 바꿀 수 없습니다.");
+        if ((props & 4) != 0) throw new ConversionException("배포용 한글 문서는 내용이 잠겨 있어 바꿀 수 없습니다.");
+
+        var docInfo = Records(Unpack(cfb.Read("DocInfo"), compressed));
+        var ctx = new Ctx(cfb, compressed);
+        int binIndex = 0;
+        foreach (var r in docInfo)
+        {
+            if (r.Tag == TagBinData && r.Data.Length >= 2)
+            {
+                binIndex++;
+                int type = BitConverter.ToUInt16(r.Data, 0) & 0xF;
+                if (type == 1 && r.Data.Length >= 6)      // embedded: id, extension
+                {
+                    int id = BitConverter.ToUInt16(r.Data, 2);
+                    var ext = Str(r.Data, 4);
+                    ctx.BinData[binIndex] = (id, ext);
+                }
+            }
+            else if (r.Tag == TagDocCharShape)
+            {
+                // 7 font ids (14) + ratios, spacing, sizes, offsets (4 x 7) + base size (4), then the properties (bit 1 = bold).
+                int n = ctx.CharShapeCount++;
+                if (r.Data.Length >= 50 && (BitConverter.ToUInt32(r.Data, 46) & 2) != 0) ctx.BoldShapes.Add(n);
+            }
+            else if (r.Tag == TagDocParaShape && r.Data.Length >= 4)
+                ctx.ParaAlign.Add(((BitConverter.ToUInt32(r.Data, 0) >> 2) & 7) switch { 3 => "center", 2 => "right", 0 => "both", _ => "" });
+        }
+
+        var doc = new HangulDoc();
+        for (int s = 0; ; s++)
+        {
+            var section = cfb.Read($"BodyText/Section{s}");
+            if (section is null) break;
+            var tree = Tree(Records(Unpack(section, compressed)));
+            ReadParagraphs(tree, 0, tree.Count, doc.Blocks, ctx);
+        }
+        return doc;
+    }
+
+    sealed class Ctx(Cfb cfb, bool compressed)
+    {
+        public readonly Cfb Cfb = cfb;
+        public readonly bool Compressed = compressed;
+        public readonly Dictionary<int, (int Id, string Ext)> BinData = [];
+        public readonly HashSet<int> BoldShapes = [];
+        public readonly List<string> ParaAlign = [];
+        public int CharShapeCount;
+    }
+
+    static byte[] Unpack(byte[]? data, bool compressed)
+    {
+        if (data is null) return [];
+        if (!compressed) return data;
+        try
+        {
+            using var z = new DeflateStream(new MemoryStream(data), CompressionMode.Decompress);
+            using var ms = new MemoryStream();
+            z.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch (InvalidDataException ex) { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+    }
+
+    static List<Rec> Records(byte[] data)
+    {
+        var list = new List<Rec>();
+        int pos = 0;
+        while (pos + 4 <= data.Length)
+        {
+            uint h = BitConverter.ToUInt32(data, pos);
+            pos += 4;
+            int size = (int)(h >> 20);
+            if (size == 0xFFF)
+            {
+                if (pos + 4 > data.Length) break;
+                size = BitConverter.ToInt32(data, pos);
+                pos += 4;
+            }
+            if (size < 0 || pos + size > data.Length) break;
+            list.Add(new Rec { Tag = (int)(h & 0x3FF), Level = (int)((h >> 10) & 0x3FF), Data = data.AsSpan(pos, size).ToArray() });
+            pos += size;
+        }
+        return list;
+    }
+
+    /// <summary>Nests each record under the closest earlier record of a lower level.</summary>
+    static List<Rec> Tree(List<Rec> flat)
+    {
+        var roots = new List<Rec>();
+        var stack = new List<Rec>();
+        foreach (var r in flat)
+        {
+            while (stack.Count > 0 && stack[^1].Level >= r.Level) stack.RemoveAt(stack.Count - 1);
+            if (stack.Count == 0) roots.Add(r); else stack[^1].Children.Add(r);
+            stack.Add(r);
+        }
+        return roots;
+    }
+
+    /// <summary>Paragraphs among siblings[from..to): each PARA_HEADER with its text and controls.</summary>
+    static void ReadParagraphs(List<Rec> siblings, int from, int to, List<Block> output, Ctx ctx)
+    {
+        for (int i = from; i < to; i++)
+            if (siblings[i].Tag == TagParaHeader) ReadParagraph(siblings[i], output, ctx);
+    }
+
+    static void ReadParagraph(Rec para, List<Block> output, Ctx ctx)
+    {
+        var textRec = para.Children.FirstOrDefault(c => c.Tag == TagParaText);
+        var controls = para.Children.Where(c => c.Tag == TagCtrlHeader).ToList();
+        int nextControl = 0;
+
+        bool bold = false;
+        var shapes = para.Children.FirstOrDefault(c => c.Tag == TagCharShape);
+        if (shapes is { Data.Length: >= 8 })
+        {
+            // Bold when the shape covering the start of the paragraph is bold.
+            int id = (int)BitConverter.ToUInt32(shapes.Data, 4);
+            bold = ctx.BoldShapes.Contains(id);
+        }
+        string align = "";
+        if (para.Data.Length >= 10)
+        {
+            int ps = BitConverter.ToUInt16(para.Data, 8);
+            if (ps < ctx.ParaAlign.Count) align = ctx.ParaAlign[ps];
+        }
+
+        var sb = new StringBuilder();
+        void Flush(bool always)
+        {
+            var text = sb.ToString().TrimEnd('\n');
+            if (always || text.Trim().Length > 0) output.Add(new Para(text, bold, align));
+            sb.Clear();
+        }
+
+        bool hadObject = false;
+        if (textRec is not null)
+        {
+            var d = textRec.Data;
+            for (int p = 0; p + 1 < d.Length; )
+            {
+                char ch = (char)BitConverter.ToUInt16(d, p);
+                if (ch >= 32) { sb.Append(ch); p += 2; continue; }
+                switch (ch)
+                {
+                    case '\n': sb.Append('\n'); p += 2; break;      // line break
+                    case '\r': p += 2; break;                        // end of paragraph
+                    case (char)24: sb.Append('-'); p += 2; break;    // hyphen
+                    case (char)30 or (char)31: sb.Append(' '); p += 2; break;   // non-breaking / fixed-width space
+                    case (char)0 or (char)25 or (char)26 or (char)27 or (char)28 or (char)29: p += 2; break;
+                    case '\t': sb.Append('\t'); p += 16; break;      // inline control, 8 code units
+                    case (char)4 or (char)5 or (char)6 or (char)7 or (char)8 or (char)19 or (char)20: p += 16; break;
+                    default:
+                        // Extended control (table, picture, text box, footnote, ...): one CTRL_HEADER each, in order.
+                        p += 16;
+                        if (nextControl < controls.Count)
+                        {
+                            var ctrl = controls[nextControl++];
+                            if (sb.Length > 0) Flush(false);
+                            if (ReadControl(ctrl, output, ctx)) hadObject = true;
+                        }
+                        break;
+                }
+            }
+        }
+        if (sb.Length > 0 || (!hadObject && textRec is not null)) Flush(!hadObject);
+        else if (textRec is null && !hadObject) output.Add(new Para("", bold, align));
+        // Controls without a marker in the text (should not happen) are still read.
+        while (nextControl < controls.Count) ReadControl(controls[nextControl++], output, ctx);
+    }
+
+    static string CtrlId(Rec ctrl) => ctrl.Data.Length < 4 ? "" :
+        new string([(char)ctrl.Data[3], (char)ctrl.Data[2], (char)ctrl.Data[1], (char)ctrl.Data[0]]);
+
+    /// <summary>Returns true when something was added (a table, a picture, the text of a box).</summary>
+    static bool ReadControl(Rec ctrl, List<Block> output, Ctx ctx)
+    {
+        var id = CtrlId(ctrl);
+        switch (id)
+        {
+            case "tbl ": return ReadTable(ctrl, output, ctx);
+            case "gso ":
+            {
+                int before = output.Count;
+                ReadShape(ctrl.Children, output, ctx);
+                // One picture: use its size on the page (ctrl id, properties, y, x, then width and height in HWPUNIT).
+                var added = output.Skip(before).OfType<Picture>().ToList();
+                if (added.Count == 1 && ctrl.Data.Length >= 24)
+                {
+                    int w = (int)(BitConverter.ToUInt32(ctrl.Data, 16) / 5), h = (int)(BitConverter.ToUInt32(ctrl.Data, 20) / 5);
+                    if (w is > 50 and < 40000 && h is > 50 and < 60000)
+                        output[output.IndexOf(added[0])] = added[0] with { WidthTwips = w, HeightTwips = h };
+                }
+                return output.Count > before;
+            }
+            case "fn  " or "en  ":
+            {
+                // Footnotes and endnotes: their text after the paragraph, marked.
+                var notes = new List<Block>();
+                ReadLists(ctrl.Children, notes, ctx);
+                foreach (var n in notes) output.Add(n is Para p ? p with { Text = "※ " + p.Text } : n);
+                return notes.Count > 0;
+            }
+            case "eqed":
+            {
+                // Equations: their script as text ("x = {-b +- sqrt {b^2 - 4ac}} over {2a}").
+                var eq = ctrl.Children.FirstOrDefault(c => c.Tag == TagEquation);
+                var script = eq is null ? "" : Str(eq.Data, 4).Trim();
+                if (script.Length == 0) return false;
+                output.Add(new Para("[수식] " + script));
+                return true;
+            }
+            default: return false;   // header/footer, section and column settings, fields, page numbers
+        }
+    }
+
+    /// <summary>Drawing objects: pictures, text boxes, and groups of them.</summary>
+    static void ReadShape(List<Rec> children, List<Block> output, Ctx ctx)
+    {
+        foreach (var c in children)
+        {
+            if (c.Tag == TagPicture) AddPicture(c, output, ctx);
+            else if (c.Tag == TagListHeader) { }   // its paragraphs follow as siblings and are read below
+            if (c.Tag == TagShapeComponent) ReadShape(c.Children, output, ctx);
+        }
+        ReadLists(children, output, ctx);
+    }
+
+    static void ReadLists(List<Rec> children, List<Block> output, Ctx ctx)
+    {
+        ReadParagraphs(children, 0, children.Count, output, ctx);
+        foreach (var c in children.Where(c => c.Tag == TagListHeader))
+            ReadParagraphs(c.Children, 0, c.Children.Count, output, ctx);
+    }
+
+    static void AddPicture(Rec pic, List<Block> output, Ctx ctx)
+    {
+        // border color, thickness, properties (12) + 4 corner points (32) + crop (16) + padding (8)
+        // + brightness, contrast, effect (3), then the BinData id.
+        const int binIdOffset = 71;
+        if (pic.Data.Length < binIdOffset + 2) return;
+        int binItem = BitConverter.ToUInt16(pic.Data, binIdOffset);
+        if (!ctx.BinData.TryGetValue(binItem, out var bin)) return;
+        var name = $"BinData/BIN{bin.Id:X4}.{bin.Ext}";
+        var raw = ctx.Cfb.Read(name) ?? ctx.Cfb.Names.Where(n => n.StartsWith($"BinData/BIN{bin.Id:X4}.", StringComparison.OrdinalIgnoreCase)).Select(ctx.Cfb.Read).FirstOrDefault();
+        if (raw is null) return;
+        byte[] data;
+        try { data = ctx.Compressed ? Unpack(raw, true) : raw; }
+        catch (ConversionException) { data = raw; }   // some pictures are stored uncompressed
+        if (data.Length == 0) return;
+        output.Add(new Picture(data, bin.Ext));
+    }
+
+    static bool ReadTable(Rec ctrl, List<Block> output, Ctx ctx)
+    {
+        var kids = ctrl.Children;
+        var cells = new List<Cell>();
+        for (int i = 0; i < kids.Count; i++)
+        {
+            if (kids[i].Tag != TagListHeader) continue;
+            var d = kids[i].Data;
+            if (d.Length < 20) continue;
+            int col = BitConverter.ToUInt16(d, 8), row = BitConverter.ToUInt16(d, 10);
+            int colSpan = BitConverter.ToUInt16(d, 12), rowSpan = BitConverter.ToUInt16(d, 14);
+            int width = (int)(BitConverter.ToUInt32(d, 16) / 5);   // HWPUNIT (1/7200 in) -> twips
+            int end = i + 1;
+            while (end < kids.Count && kids[end].Tag != TagListHeader) end++;
+            var blocks = new List<Block>();
+            ReadParagraphs(kids, i + 1, end, blocks, ctx);
+            ReadParagraphs(kids[i].Children, 0, kids[i].Children.Count, blocks, ctx);
+            cells.Add(new Cell(row, col, rowSpan, colSpan, width, blocks));
+        }
+        if (cells.Count == 0) return false;
+        output.Add(new Table(cells));
+        return true;
+    }
+
+    static string Str(byte[] d, int off)
+    {
+        if (off + 2 > d.Length) return "";
+        int n = BitConverter.ToUInt16(d, off);
+        if (off + 2 + n * 2 > d.Length) return "";
+        return Encoding.Unicode.GetString(d, off + 2, n * 2);
+    }
+
+    /// <summary>For investigating documents: record tags and control ids of every section.</summary>
+    /// <summary>The short preview text 한글 keeps in every document (used by the tests to check nothing is missed).</summary>
+    internal static string PreviewText(string path)
+    {
+        var cfb = new Cfb(File.ReadAllBytes(path));
+        var b = cfb.Read("PrvText");
+        return b is null ? "" : Encoding.Unicode.GetString(b);
+    }
+
+    internal static string Dump(string path)
+    {
+        var cfb = new Cfb(File.ReadAllBytes(path));
+        bool compressed = (BitConverter.ToUInt32(cfb.Read("FileHeader")!, 36) & 1) != 0;
+        var sb = new StringBuilder();
+        sb.AppendLine("streams: " + string.Join(", ", cfb.Names));
+        for (int s = 0; cfb.Read($"BodyText/Section{s}") is { } sec; s++)
+        {
+            var recs = Records(Unpack(sec, compressed));
+            sb.AppendLine($"section {s}: " + string.Join(" ", recs.GroupBy(r => r.Tag).OrderBy(g => g.Key).Select(g => $"{g.Key}x{g.Count()}")));
+            sb.AppendLine("  controls: " + string.Join(" ", recs.Where(r => r.Tag == TagCtrlHeader).Select(r => CtrlId(r)).GroupBy(x => x).Select(g => $"'{g.Key}'x{g.Count()}")));
+        }
+        return sb.ToString();
+    }
+}

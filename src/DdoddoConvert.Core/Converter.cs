@@ -1,4 +1,4 @@
-using DdoddoConvert.Core.Engines;
+﻿using DdoddoConvert.Core.Engines;
 
 namespace DdoddoConvert.Core;
 
@@ -16,14 +16,20 @@ public sealed class Converter
     readonly FfmpegEngine ffmpeg;
     readonly OfficeEngine office = new();
     readonly DocImageEngine docImage;
+    readonly HwpEngine hwp;
 
     public Converter(FfmpegEngine? ffmpeg = null)
     {
         this.ffmpeg = ffmpeg ?? new FfmpegEngine();
-        docImage = new DocImageEngine(office, image);
+        hwp = new HwpEngine(office);
+        // Its own picture engine: the size and quality options are for picture-to-picture only.
+        docImage = new DocImageEngine(office, new ImageEngine(), hwp);
     }
 
     public bool HasFfmpeg => ffmpeg.IsAvailable;
+
+    /// <summary>Size and quality of converted pictures.</summary>
+    public ImageOptions ImageOptions { get => image.Options; set => image.Options = value; }
     public static bool HasOffice(DocFamily f) => OfficeEngine.Has(f);
 
     /// <summary>
@@ -43,6 +49,7 @@ public sealed class Converter
             Category.Image => image.CanConvert(from, to) ? image : null,
             Category.Audio or Category.Video =>
                 ffmpeg.CanConvert(from, to) ? ffmpeg : windowsMedia.CanConvert(from, to) ? windowsMedia : null,
+            Category.Document when from.Family == DocFamily.Hangul => hwp.CanConvert(from, to) ? hwp : null,
             Category.Document => office.CanConvert(from, to) ? office : null,
             _ => null,
         };
@@ -60,6 +67,7 @@ public sealed class Converter
             {
                 DocFamily.Word => FormatCatalog.WordOut,
                 DocFamily.Excel => FormatCatalog.ExcelOut,
+                DocFamily.Hangul => HwpEngine.Outputs,
                 _ => FormatCatalog.PowerPointOut,
             },
         };
@@ -113,6 +121,7 @@ public sealed class Converter
     /// <summary>Things worth knowing before converting, e.g. "only the first sheet is kept".</summary>
     public static string? NoteFor(FileFormat from, FileFormat to) => (from.Id, to.Id) switch
     {
+        _ when from.Family == DocFamily.Hangul => "한글 문서의 글·표·그림을 옮깁니다. 글꼴·쪽 배치·머리말처럼 모양은 원본과 다를 수 있습니다.",
         _ when from.Category == Category.Video && to.Category == Category.Audio => "영상의 소리만 뽑아 음원 파일로 만듭니다. 소리가 없는 영상은 바꿀 수 없습니다.",
         (_, "csv") when from.Family == DocFamily.Excel => "CSV에는 첫 번째 시트의 값만 저장됩니다.",
         (_, "jpg" or "png") when from.Category == Category.Document => "한 쪽마다 그림 파일이 하나씩 만들어집니다. 여러 쪽이면 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.",
@@ -150,7 +159,8 @@ public sealed class Converter
     async Task<ConversionResult> ConvertCoreAsync(string input, FileFormat from, FileFormat to, string? outputFolder,
         IProgress<double>? progress, System.Runtime.CompilerServices.StrongBox<Exception?> lastError, CancellationToken ct)
     {
-        if (from == to)
+        // Same format: only the name can be wrong, unless the picture is resized or recompressed.
+        if (from == to && !(from.Category == Category.Image && image.CanConvert(from, to)))
         {
             bool nameRight = to.Extensions.Contains(Path.GetExtension(input).TrimStart('.').ToLowerInvariant());
             if (nameRight) return new(input, null, false, $"이미 {to.Name} 형식이라 건너뛰었습니다.");
@@ -171,7 +181,9 @@ public sealed class Converter
         }
         var engine = EngineFor(from, to);
         if (engine is null)
-            return new(input, null, false, from.Category == Category.Document && !HasOffice(from.Family)
+            return new(input, null, false, from.Family == DocFamily.Hangul
+                ? $"한글 문서를 {to.Name}(으)로 바꾸려면 Microsoft Word가 필요합니다. DOCX나 TXT로는 바로 바꿀 수 있습니다."
+                : from.Category == Category.Document && !HasOffice(from.Family)
                 ? $"Microsoft {FormatCatalog.FamilyName(from.Family)}가 설치되어 있어야 이 문서를 바꿀 수 있습니다."
                 : $"{from.Name}에서 {to.Name}(으)로는 바꿀 수 없습니다.");
 
@@ -262,6 +274,106 @@ public sealed class Converter
             TryDelete(output);
             var msg = ex is ConversionException ? ex.Message : "PDF로 묶지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")";
             ErrorLog.Write($"PDF 묶기 ({pictures.Count}장, 첫 파일 {Path.GetFileName(first)}): {msg}", ex);
+            return new(first, null, false, msg);
+        }
+    }
+
+    // ---------- PDF: join and take apart ----------
+
+    /// <summary>Joins PDFs into one, in the order given. Named after the first ("보고서 외 2개.pdf").</summary>
+    public Task<ConversionResult> MergePdfsAsync(IReadOnlyList<string> pdfs, string? outputFolder,
+        IProgress<double>? progress = null, CancellationToken ct = default) =>
+        PdfJobAsync(pdfs.Count == 0 ? "" : pdfs[0], outputFolder,
+            first => Path.GetFileNameWithoutExtension(first) + (pdfs.Count > 1 ? $" 외 {pdfs.Count - 1}개" : ""),
+            async output =>
+            {
+                await PdfTools.MergeAsync(pdfs, output, progress, ct);
+                int pages = 0;
+                foreach (var f in pdfs) pages += PdfTools.PageCount(f);
+                await ImagePdf.VerifyAsync(output, pages);
+                return ([output], $"완료 ({pdfs.Count}개, {pages}쪽)");
+            }, $"PDF 합치기 ({pdfs.Count}개)", pdfs, ct);
+
+    /// <summary>
+    /// Takes pages out of a PDF: <paramref name="pages"/> like "1-3, 5" makes one new PDF of those pages;
+    /// null makes one PDF per page ("보고서-1.pdf", "보고서-2.pdf", ...).
+    /// </summary>
+    public Task<ConversionResult> SplitPdfAsync(string pdf, string? pages, string? outputFolder,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        int count;
+        try { count = PdfTools.PageCount(pdf); }
+        catch (ConversionException ex)
+        {
+            ErrorLog.Write($"PDF 나누기 {Path.GetFileName(pdf)}: {ex.Message}", ex.InnerException);
+            return Task.FromResult(new ConversionResult(pdf, null, false, ex.Message));
+        }
+        catch (IOException) { return Task.FromResult(new ConversionResult(pdf, null, false, "파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.")); }
+        if (pages is not null)
+        {
+            var list = PdfTools.ParsePages(pages, count, out var error);
+            if (list is null) return Task.FromResult(new ConversionResult(pdf, null, false, error!));
+            var label = string.Join(",", pages.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)).Replace('~', '-');
+            return PdfJobAsync(pdf, outputFolder, first => $"{Path.GetFileNameWithoutExtension(first)} ({label}쪽)",
+                async output =>
+                {
+                    await PdfTools.ExtractAsync(pdf, list, output, ct);
+                    await ImagePdf.VerifyAsync(output, list.Count);
+                    return ([output], $"완료 ({list.Count}쪽)");
+                }, $"PDF 쪽 뽑기 {label}", [pdf], ct);
+        }
+        if (count == 1) return Task.FromResult(new ConversionResult(pdf, null, false, "이미 한 쪽짜리 PDF라 나누지 않았습니다."));
+        return PdfJobAsync(pdf, outputFolder, first => Path.GetFileNameWithoutExtension(first),
+            async output =>
+            {
+                // "output" is only the reserved base name; each page gets "-1", "-2", ...
+                var folder = Path.GetDirectoryName(output)!;
+                var name = Path.GetFileNameWithoutExtension(output);
+                var written = await PdfTools.SplitAsync(pdf, (i, n) => UniquePath(folder, $"{name}-{i}", ".pdf"), progress, ct);
+                foreach (var w in written) await ImagePdf.VerifyAsync(w, 1);
+                return (written, $"완료 ({written.Count}쪽, 파일 {written.Count}개)");
+            }, "PDF 쪽마다 나누기", [pdf], ct, reserveOnly: true);
+    }
+
+    async Task<ConversionResult> PdfJobAsync(string first, string? outputFolder, Func<string, string> nameFor,
+        Func<string, Task<(IReadOnlyList<string> Written, string Message)>> work, string what, IReadOnlyList<string> inputs,
+        CancellationToken ct, bool reserveOnly = false)
+    {
+        if (inputs.Count == 0) return new("", null, false, "PDF가 없습니다.");
+        if (inputs.FirstOrDefault(p => Path.GetFullPath(p).Length > MaxShortPath) is { } tooLong)
+            return new(tooLong, null, false, LongPathMessage + " (" + Path.GetFileName(tooLong) + ")");
+        using var reservations = new Reservations();
+        string output;
+        try
+        {
+            string folder = outputFolder ?? Path.GetDirectoryName(Path.GetFullPath(first))!;
+            Directory.CreateDirectory(folder);
+            output = UniquePath(folder, nameFor(first), ".pdf");
+            if (output.Length + (reserveOnly ? 6 : 0) > MaxShortPath) return new(first, null, false, LongPathMessage);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorLog.Write($"{what}: 폴더에 쓸 수 없음", ex);
+            return new(first, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+        }
+        IReadOnlyList<string>? written = null;
+        try
+        {
+            var (files, message) = await work(output);
+            written = files;
+            ct.ThrowIfCancellationRequested();
+            return new(first, files[0], true, message) { Outputs = files };
+        }
+        catch (OperationCanceledException)
+        {
+            CleanUp(output, written);
+            return new(first, null, false, "취소했습니다.");
+        }
+        catch (Exception ex)
+        {
+            CleanUp(output, written);
+            var msg = ex is ConversionException ? ex.Message : "PDF를 만들지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")";
+            ErrorLog.Write($"{what}, 첫 파일 {Path.GetFileName(first)}: {msg}", ex);
             return new(first, null, false, msg);
         }
     }

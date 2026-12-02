@@ -49,6 +49,8 @@ static class Samples
                 File.WriteAllText(path, "이름,점수\n가나다,10\nabc,20\n", new System.Text.UTF8Encoding(false));
                 return path;
             case "pptx": Office.MakePptx(path); return path;
+            case "hwp": HangulSamples.MakeHwp(path, File.ReadAllBytes(await Get("png"))); return path;
+            case "hwpx": HangulSamples.MakeHwpx(path, File.ReadAllBytes(await Get("png"))); return path;
         }
         // Everything else: convert from the base sample of its category with the app's own engines.
         string baseId = f.Category switch

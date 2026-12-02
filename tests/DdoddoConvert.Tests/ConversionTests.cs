@@ -1,4 +1,4 @@
-using DdoddoConvert.Core;
+﻿using DdoddoConvert.Core;
 using DdoddoConvert.Core.Engines;
 using Xunit.Abstractions;
 
@@ -15,6 +15,7 @@ public class ConversionTests(ITestOutputHelper log)
         "docx", "doc", "rtf", "odt", "txt", "pdf",
         "xlsx", "xls", "csv", "ods",
         "pptx", "ppt", "odp",
+        "hwp", "hwpx",
     ];
 
     // No ffmpeg: the matrix covers what every PC gets out of the box.

@@ -1,4 +1,4 @@
-using ImageMagick;
+﻿using ImageMagick;
 using Windows.Data.Pdf;
 using Windows.Storage;
 using Windows.Storage.Streams;
@@ -11,7 +11,7 @@ namespace DdoddoConvert.Core.Engines;
 /// into Windows; Word/Excel/PowerPoint files are first saved as a temporary PDF through Office.
 /// Image to document: PDF through Magick.NET (one page, fitted to A4 width), DOCX through Word.
 /// </summary>
-public sealed class DocImageEngine(OfficeEngine office, ImageEngine image) : IEngine
+public sealed class DocImageEngine(OfficeEngine office, ImageEngine image, HwpEngine? hwp = null) : IEngine
 {
     internal static readonly string[] DocToImage = ["jpg", "png"];
     internal static readonly string[] ImageToDoc = ["pdf", "docx"];
@@ -21,7 +21,8 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image) : IEn
     public bool CanConvert(FileFormat from, FileFormat to)
     {
         if (from.Category == Category.Document && to.Category == Category.Image)
-            return DocToImage.Contains(to.Id) && (from.Id == "pdf" || OfficeEngine.Has(from.Family));
+            return DocToImage.Contains(to.Id) && (from.Id == "pdf" || OfficeEngine.Has(from.Family) ||
+                (from.Family == DocFamily.Hangul && hwp is not null && OfficeEngine.Has(DocFamily.Word)));
         if (from.Category == Category.Image && to.Category == Category.Document)
             return to.Id == "pdf" || (to.Id == "docx" && OfficeEngine.Has(DocFamily.Word));
         return false;
@@ -43,8 +44,11 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image) : IEn
                 tempDir = Path.Combine(Path.GetTempPath(), "DdoddoConvert-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tempDir);
                 pdfPath = Path.Combine(tempDir, "doc.pdf");
-                await office.ConvertDocAsync(input, from, pdfPath, FormatCatalog.Get("pdf"),
-                    new Progress<double>(p => progress?.Report(p * 0.4)), ct);
+                if (from.Family == DocFamily.Hangul && hwp is not null)
+                    await hwp.ConvertAsync(input, from, pdfPath, FormatCatalog.Get("pdf"), new Progress<double>(p => progress?.Report(p * 0.4)), ct);
+                else
+                    await office.ConvertDocAsync(input, from, pdfPath, FormatCatalog.Get("pdf"),
+                        new Progress<double>(p => progress?.Report(p * 0.4)), ct);
             }
 
             PdfDocument pdf;

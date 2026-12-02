@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -47,11 +47,45 @@ public sealed class OfficeEngine : IEngine
     }
 
     /// <summary>Any Office input to any Office output, also used for the PDF step of document-to-image.</summary>
-    internal Task ConvertDocAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
+    internal async Task ConvertDocAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        input = Path.GetFullPath(input);
         output = Path.GetFullPath(output);
+        // Office opens a private copy in a new folder (same file name), never the original:
+        // - when Office was stopped while opening a file, it asks "open it anyway?" the next time that
+        //   file is opened, in a window nobody sees, and waits forever; a new path never matches;
+        // - the original is never locked or touched by Office.
+        var copyDir = Path.Combine(Path.GetTempPath(), "DdoddoConvert-" + Guid.NewGuid().ToString("N"));
+        string copy;
+        try
+        {
+            Directory.CreateDirectory(copyDir);
+            copy = Path.Combine(copyDir, Path.GetFileName(input));
+            if (copy.Length > 259) copy = Path.Combine(copyDir, "doc" + Path.GetExtension(input));
+            await Task.Run(() => File.Copy(Path.GetFullPath(input), copy), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TryDeleteDir(copyDir);
+            throw new ConversionException("파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.", ex);
+        }
+        catch (OperationCanceledException) { TryDeleteDir(copyDir); throw; }
+        try { await ConvertCopyAsync(copy, from, output, to, progress, ct).ConfigureAwait(false); }
+        finally { TryDeleteDir(copyDir); }
+    }
+
+    static void TryDeleteDir(string dir)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); return; }
+            catch (IOException) { Thread.Sleep(200); }       // Office may let go of the file a moment later
+            catch (UnauthorizedAccessException) { Thread.Sleep(200); }
+        }
+    }
+
+    Task ConvertCopyAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
+    {
         return RunSta(() =>
         {
             progress?.Report(0.1);
@@ -462,7 +496,10 @@ public sealed class OfficeEngine : IEngine
         long size = 0;
         try { size = new FileInfo(input).Length; } catch (IOException) { }
         var limit = TimeSpan.FromMinutes(3 + size / (5 * 1024 * 1024));
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // Cancelling does not stop Office in the middle of a document: a Word that was killed can hang the
+        // next start (its "start in safe mode?" question is invisible). The document finishes, then the
+        // converter sees the cancel and deletes what was made. Only a stuck Office is killed (below).
+        using var stop = new CancellationTokenSource();
         var done = await Task.WhenAny(tcs.Task, Task.Delay(limit, stop.Token)).ConfigureAwait(false);
         if (done == tcs.Task) { stop.Cancel(); await tcs.Task.ConfigureAwait(false); return; }
 

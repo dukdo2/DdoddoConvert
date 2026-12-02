@@ -1,4 +1,4 @@
-namespace DdoddoConvert.Core;
+﻿namespace DdoddoConvert.Core;
 
 /// <summary>What happened when files were added to the list.</summary>
 public sealed record AddResult(Category? SwitchedFrom, int Removed, IReadOnlyList<DetectedFile> Added,
@@ -14,7 +14,9 @@ public sealed class FileBatch
     public IReadOnlyList<DetectedFile> Files => files;
     public Category? Category { get; private set; }
 
-    public AddResult Add(IEnumerable<DetectedFile> incoming)
+    /// <param name="prefer">The kind to keep when the files are mixed (e.g. the most common kind in a dropped folder);
+    /// otherwise the first file decides.</param>
+    public AddResult Add(IEnumerable<DetectedFile> incoming, Category? prefer = null)
     {
         var list = incoming.ToList();
         var unsupported = list.Where(d => d.Format is null).ToList();
@@ -23,7 +25,7 @@ public sealed class FileBatch
         int removed = 0;
         if (ok.Count > 0)
         {
-            var kind = ok[0].Format!.Category;
+            var kind = prefer is { } p && ok.Any(d => d.Format!.Category == p) ? p : ok[0].Format!.Category;
             if (Category is not null && Category != kind && files.Count > 0)
             {
                 switchedFrom = Category;

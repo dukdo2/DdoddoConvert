@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -52,12 +52,24 @@ public partial class MainWindow : Window
     string? otherFolder;
     string? lastOutputFolder;
     CancellationTokenSource? cts;
+    // Where each file sits inside a dropped folder, to rebuild the same folders when saving elsewhere.
+    readonly Dictionary<string, string?> relFolders = new(StringComparer.OrdinalIgnoreCase);
+    readonly AppSettings settings = AppSettings.Load(SettingsFile);
+    bool applyingSettings;
+    readonly Stopwatch clock = new();
+
+    enum PdfTool { Merge, Split, Extract }
+
+    static string SettingsFile => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DdoddoConvert", "settings.json");
 
     public MainWindow()
     {
         InitializeComponent();
         FileList.ItemsSource = rows;
         rows.CollectionChanged += (_, _) => Refresh();
+        OtherFolder.Unchecked += (_, _) => UpdateFolderOptions();
+        ApplySettings();
         Loaded += async (_, _) =>
         {
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
@@ -66,6 +78,63 @@ public partial class MainWindow : Window
         };
         InitVersion();
         Refresh();
+    }
+
+    // ---------- remembered choices ----------
+
+    void ApplySettings()
+    {
+        applyingSettings = true;
+        try
+        {
+            // Kept while its drive is there; a folder that is gone is made again when saving.
+            if (settings.OtherFolder is { } f && System.IO.Path.GetPathRoot(f) is { Length: > 0 } drive && Directory.Exists(drive))
+            {
+                otherFolder = f;
+                FolderText.Text = f;
+                if (settings.UseOtherFolder) OtherFolder.IsChecked = true;
+            }
+            KeepFoldersBox.IsChecked = settings.KeepFolders;
+            CombinePdf.IsChecked = settings.CombinePdf;
+            Select(SizeBox, settings.ImageMaxSide.ToString());
+            Select(QualityBox, settings.ImageQuality);
+            converter.ImageOptions = settings.ToImageOptions();
+        }
+        finally { applyingSettings = false; }
+
+        static void Select(ComboBox box, string tag) =>
+            box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? box.Items[0];
+    }
+
+    void SaveSettings()
+    {
+        settings.OtherFolder = otherFolder;
+        settings.UseOtherFolder = OtherFolder.IsChecked == true && otherFolder is not null;
+        settings.KeepFolders = KeepFoldersBox.IsChecked == true;
+        settings.CombinePdf = CombinePdf.IsChecked == true;
+        settings.ImageMaxSide = int.TryParse((SizeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var side) ? side : 0;
+        settings.ImageQuality = (QualityBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "high";
+        if (category is { } c && SelectedTarget is { } t) settings.LastTarget[c.ToString()] = t.Id;
+        settings.Save(SettingsFile);
+    }
+
+    void OnImageOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+        converter.ImageOptions = settings.ToImageOptions();
+        Refresh();   // with a size or quality set, the same format can be chosen too
+    }
+
+    void OnPagesChanged(object sender, TextChangedEventArgs e)
+    {
+        if (IsLoaded) UpdateNote();
+    }
+
+    void UpdateFolderOptions()
+    {
+        KeepFoldersBox.Visibility = OtherFolder.IsChecked == true && relFolders.Values.Any(v => v is not null)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- adding files ----------
@@ -109,27 +178,38 @@ public partial class MainWindow : Window
 
     void AddFiles(IEnumerable<string> paths)
     {
-        var files = new List<string>();
-        foreach (var p in paths)
-        {
-            if (Directory.Exists(p))
-            {
-                try { files.AddRange(Directory.EnumerateFiles(p)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            }
-            else files.Add(p);
-        }
+        var expanded = InputFiles.Expand(paths);
+        var detected = expanded.Files.Select(f => (File: f, Found: FormatDetector.Detect(f.Path))).ToList();
+        // A dropped folder: the most common kind of file in it wins (a folder of photos with one text file).
+        Category? prefer = expanded.HadFolder
+            ? detected.Where(x => x.Found.Format is not null).GroupBy(x => x.Found.Format!.Category)
+                      .OrderByDescending(g => g.Count()).Select(g => (Category?)g.Key).FirstOrDefault()
+            : null;
 
-        var result = batch.Add(files.Select(FormatDetector.Detect));
+        var result = batch.Add(detected.Select(x => x.Found), prefer);
         // The kind of the files just brought in always wins, whatever tab or files were there before.
-        if (result.SwitchedFrom is not null) rows.Clear();
+        if (result.SwitchedFrom is not null) { rows.Clear(); relFolders.Clear(); }
         category = batch.Category;
+        var added = result.Added.ToHashSet();
+        foreach (var x in detected.Where(x => added.Contains(x.Found))) relFolders[x.Found.Path] = x.File.RelativeFolder;
         foreach (var d in result.Added) rows.Add(new FileRow(d));
         Refresh();
-        StatusText.Text = result.SwitchedFrom is { } old
-            ? $"{FormatCatalog.CategoryName(category!.Value)} 파일을 넣어 종류를 바꿨습니다. 이전 {FormatCatalog.CategoryName(old)} 파일 {result.Removed}개는 목록에서 뺐습니다."
-            : "";
-        var otherKind = result.OtherKind.Select(d => System.IO.Path.GetFileName(d.Path)).ToList();
-        var unsupported = result.Unsupported.Select(d => $"{System.IO.Path.GetFileName(d.Path)}: {d.Error}").ToList();
+        UpdateFolderOptions();
+
+        // Files from inside folders are only counted; files dropped one by one are named.
+        bool InFolder(DetectedFile d) => detected.Any(x => ReferenceEquals(x.Found, d) && x.File.RelativeFolder is not null);
+        var status = new List<string>();
+        if (result.SwitchedFrom is { } old)
+            status.Add($"{FormatCatalog.CategoryName(category!.Value)} 파일을 넣어 종류를 바꿨습니다. 이전 {FormatCatalog.CategoryName(old)} 파일 {result.Removed}개는 목록에서 뺐습니다.");
+        int folderSkipped = result.OtherKind.Count(InFolder) + result.Unsupported.Count(InFolder);
+        if (expanded.HadFolder)
+            status.Add($"폴더에서 {FormatCatalog.CategoryName(category ?? Category.Image)} 파일 {result.Added.Count(InFolder)}개를 넣었습니다." +
+                       (folderSkipped > 0 ? $" 다른 종류이거나 바꿀 수 없는 파일 {folderSkipped}개는 넣지 않았습니다." : ""));
+        if (expanded.Truncated) status.Add($"파일이 많아 처음 {InputFiles.Limit:N0}개까지만 살펴봤습니다.");
+        StatusText.Text = string.Join(" ", status);
+
+        var otherKind = result.OtherKind.Where(d => !InFolder(d)).Select(d => System.IO.Path.GetFileName(d.Path)).ToList();
+        var unsupported = result.Unsupported.Where(d => !InFolder(d)).Select(d => $"{System.IO.Path.GetFileName(d.Path)}: {d.Error}").ToList();
         var msg = new List<string>();
         if (otherKind.Count > 0)
             msg.Add($"한 번에 같은 종류의 파일만 바꿀 수 있습니다. 먼저 고른 {FormatCatalog.CategoryName(category!.Value)} 파일만 넣고 다음 파일은 넣지 않았습니다.\n- " +
@@ -142,10 +222,10 @@ public partial class MainWindow : Window
 
     void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (((Button)sender).Tag is FileRow r) { batch.Remove(r.Path); rows.Remove(r); }
+        if (((Button)sender).Tag is FileRow r) { batch.Remove(r.Path); relFolders.Remove(r.Path); rows.Remove(r); UpdateFolderOptions(); }
     }
 
-    void OnClear(object sender, RoutedEventArgs e) { batch.Clear(); rows.Clear(); }
+    void OnClear(object sender, RoutedEventArgs e) { batch.Clear(); relFolders.Clear(); rows.Clear(); UpdateFolderOptions(); StatusText.Text = ""; }
 
     void OnRowDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -155,9 +235,12 @@ public partial class MainWindow : Window
 
     // ---------- state ----------
 
-    IEnumerable<RadioButton> Chips => TargetPanel.Children.OfType<RadioButton>().Concat(CrossPanel.Children.OfType<RadioButton>());
+    IEnumerable<RadioButton> Chips => TargetPanel.Children.OfType<RadioButton>()
+        .Concat(CrossPanel.Children.OfType<RadioButton>()).Concat(PdfPanel.Children.OfType<RadioButton>());
 
     FileFormat? SelectedTarget => Chips.FirstOrDefault(b => b.IsChecked == true)?.Tag as FileFormat;
+    PdfTool? SelectedTool => Chips.FirstOrDefault(b => b.IsChecked == true)?.Tag is PdfTool t ? t : null;
+    bool AllPdf => rows.Count > 0 && rows.All(r => r.File.Format!.Id == "pdf");
 
     void Refresh()
     {
@@ -184,10 +267,14 @@ public partial class MainWindow : Window
             _ => $"{FormatCatalog.CategoryName(category.Value)} 파일입니다.",
         };
 
-        // Rebuild the chips, keeping the choice if it is still possible.
+        // Rebuild the chips, keeping the choice if it is still possible (else the one used last time for this kind).
         var keep = SelectedTarget;
+        var keepTool = SelectedTool;
+        string? remembered = keep is null && keepTool is null && category is { } cat
+            && settings.LastTarget.TryGetValue(cat.ToString(), out var last) ? last : null;
         TargetPanel.Children.Clear();
         CrossPanel.Children.Clear();
+        PdfPanel.Children.Clear();
         var targets = hasFiles ? converter.CommonTargets(rows.Select(r => r.File)) : [];
         foreach (var t in targets)
         {
@@ -197,13 +284,31 @@ public partial class MainWindow : Window
                 Tag = t,
                 GroupName = "target",
                 Style = (Style)FindResource("Chip"),
-                IsChecked = t == keep,
+                IsChecked = t == keep || t.Id == remembered,
                 ToolTip = rows.Any(r => r.File.Format == t) ? "이미 이 형식인 파일은 확장자만 바로잡거나 건너뜁니다." : null,
             };
             chip.Checked += (_, _) => UpdateNote();
             // Same kind first; documents-as-pictures and pictures-as-documents on their own line.
             (t.Category == category ? TargetPanel : CrossPanel).Children.Add(chip);
         }
+        if (AllPdf)
+        {
+            var tools = new List<(PdfTool Tool, string Text, string Tip)>();
+            if (rows.Count > 1) tools.Add((PdfTool.Merge, "한 PDF로 합치기", "파일 이름 순서로 PDF들을 이어 붙여 한 파일로 만듭니다."));
+            tools.Add((PdfTool.Split, "쪽마다 나누기", "한 쪽이 PDF 한 파일이 되도록 나눕니다."));
+            tools.Add((PdfTool.Extract, "쪽 골라 뽑기", "적은 쪽만 모아 새 PDF를 만듭니다."));
+            foreach (var (tool, text, tip) in tools)
+            {
+                var chip = new RadioButton
+                {
+                    Content = text, Tag = tool, GroupName = "target", Style = (Style)FindResource("Chip"),
+                    IsChecked = keepTool == tool, ToolTip = tip,
+                };
+                chip.Checked += (_, _) => UpdateNote();
+                PdfPanel.Children.Add(chip);
+            }
+        }
+        PdfSection.Visibility = PdfPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CrossSection.Visibility = CrossPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CrossLabel.Text = category switch { Category.Document => "이미지로", Category.Video => "소리만", _ => "문서로" };
         TargetEmpty.Visibility = targets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -230,15 +335,28 @@ public partial class MainWindow : Window
     void UpdateNote()
     {
         var to = SelectedTarget;
+        var tool = SelectedTool;
         CombinePdf.Visibility = to?.Id == "pdf" && category == Category.Image && rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        PagesRow.Visibility = tool == PdfTool.Extract ? Visibility.Visible : Visibility.Collapsed;
+        bool imageOut = category == Category.Image && to?.Category == Category.Image;
+        ImageOptionsRow.Visibility = imageOut || (category == Category.Image && to is null && rows.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
+        QualityBox.IsEnabled = QualityLabel.IsEnabled = to is null || to.Id is "jpg" or "webp" or "avif";
         string? note = null;
-        if (Combining)
+        if (tool is not null)
+            note = tool switch
+            {
+                PdfTool.Merge => $"PDF {rows.Count}개를 파일 이름 순서로 이어 붙여 한 파일로 만듭니다.",
+                PdfTool.Split => "쪽마다 PDF 파일을 하나씩 만듭니다. 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.",
+                _ => "적은 쪽만 적은 순서대로 모아 새 PDF를 만듭니다." + (rows.Count > 1 ? " 넣은 PDF마다 같은 쪽을 뽑습니다." : ""),
+            };
+        else if (Combining)
             note = $"그림 {rows.Count}장을 파일 이름 순서로 PDF 한 파일에 넣습니다. 한 장이 한 쪽이 됩니다.";
         else if (to is not null)
             note = rows.Select(r => Converter.NoteFor(r.File.Format!, to)).FirstOrDefault(n => n is not null);
         NoteText.Text = note ?? "";
         NoteText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
-        ConvertButton.IsEnabled = cts is null && to is not null && rows.Count > 0;
+        ConvertButton.IsEnabled = cts is null && rows.Count > 0 &&
+            (to is not null || (tool is not null && (tool != PdfTool.Extract || PagesBox.Text.Trim().Length > 0)));
     }
 
     // ---------- save location ----------
@@ -246,6 +364,7 @@ public partial class MainWindow : Window
     void OnOtherFolderChecked(object sender, RoutedEventArgs e)
     {
         if (otherFolder is null) OnPickFolder(sender, e);
+        UpdateFolderOptions();
     }
 
     void OnPickFolder(object sender, RoutedEventArgs e)
@@ -266,16 +385,20 @@ public partial class MainWindow : Window
     async void OnConvert(object sender, RoutedEventArgs e)
     {
         var to = SelectedTarget;
-        if (to is null || rows.Count == 0) return;
+        var tool = SelectedTool;
+        if ((to is null && tool is null) || rows.Count == 0) return;
+        SaveSettings();
+        converter.ImageOptions = settings.ToImageOptions();
         string? folder = OtherFolder.IsChecked == true ? otherFolder : null;
-        if (!CheckBeforeConverting(to, folder)) return;
+        if (!CheckBeforeConverting(to ?? FormatCatalog.Get("pdf"), folder)) return;
 
         cts = new CancellationTokenSource();
         SetBusy(true);
         try
         {
-            if (Combining) await CombineAsync(folder, cts.Token);
-            else await ConvertEachAsync(to, folder, cts.Token);
+            if (tool is { } t) await PdfToolAsync(t, folder, cts.Token);
+            else if (Combining) await CombineAsync(folder, cts.Token);
+            else await ConvertEachAsync(to!, folder, cts.Token);
         }
         finally
         {
@@ -318,7 +441,7 @@ public partial class MainWindow : Window
         var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
         foreach (var r in list) { r.Status = "PDF에 넣는 중"; r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
         StatusText.Text = $"그림 {list.Count}장을 PDF로 묶는 중";
-        var progress = new Progress<double>(p => Progress.Value = p);
+        var progress = new Progress<double>(SetProgress);
         var result = await converter.CombineToPdfAsync(list.Select(r => (r.Path, r.File.Format!)).ToList(), folder, progress, ct);
         foreach (var r in list)
         {
@@ -327,8 +450,71 @@ public partial class MainWindow : Window
             r.StatusBrush = (Brush)FindResource(result.Success ? "Good" : "Bad");
         }
         if (result.Success) lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
-        Progress.Value = 1;
+        SetProgress(1);
         StatusText.Text = result.Success ? $"완료: {System.IO.Path.GetFileName(result.Output)} ({list.Count}쪽)" : result.Message;
+    }
+
+    /// <summary>Joining PDFs, or taking pages out of each PDF.</summary>
+    async Task PdfToolAsync(PdfTool tool, string? folder, CancellationToken ct)
+    {
+        var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
+        foreach (var r in list) { r.Status = "기다리는 중"; r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        if (tool == PdfTool.Merge)
+        {
+            StatusText.Text = $"PDF {list.Count}개를 합치는 중";
+            var result = await converter.MergePdfsAsync(list.Select(r => r.Path).ToList(), folder, new Progress<double>(SetProgress), ct);
+            foreach (var r in list)
+            {
+                r.Output = result.Output;
+                r.Status = result.Success ? $"합쳤습니다: {System.IO.Path.GetFileName(result.Output)}" : result.Message;
+                r.StatusBrush = (Brush)FindResource(result.Success ? "Good" : "Bad");
+            }
+            if (result.Success) lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
+            SetProgress(1);
+            StatusText.Text = result.Success ? $"{result.Message}: {System.IO.Path.GetFileName(result.Output)}" : result.Message;
+            return;
+        }
+        int ok = 0, fail = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (ct.IsCancellationRequested) { for (int j = i; j < list.Count; j++) list[j].Status = "취소했습니다."; break; }
+            var r = list[i];
+            r.Status = tool == PdfTool.Split ? "나누는 중" : "뽑는 중";
+            StatusText.Text = $"{i}/{list.Count} 완료  ·  {r.Name}";
+            int index = i;
+            var result = await converter.SplitPdfAsync(r.Path, tool == PdfTool.Extract ? PagesBox.Text : null,
+                InputFiles.OutputFolder(new InputFile(r.Path, relFolders.GetValueOrDefault(r.Path)), folder, KeepFoldersBox.IsChecked == true),
+                new Progress<double>(p => SetProgress((index + Math.Clamp(p, 0, 1)) / list.Count)), ct);
+            if (result.Success)
+            {
+                ok++;
+                r.Output = result.Output;
+                r.Status = $"{result.Message}: {System.IO.Path.GetFileName(result.Output)}";
+                r.StatusBrush = (Brush)FindResource("Good");
+                lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
+            }
+            else
+            {
+                fail++;
+                r.Status = result.Message;
+                r.StatusBrush = (Brush)FindResource(result.Message.StartsWith("이미") ? "Muted" : "Bad");
+            }
+            SetProgress((i + 1.0) / list.Count);
+        }
+        StatusText.Text = ct.IsCancellationRequested ? $"취소했습니다. 완료 {ok}개" : fail == 0 ? $"완료 {ok}개" : $"완료 {ok}개, 못 한 파일 {fail}개";
+    }
+
+    /// <summary>The progress bar, and the time left once there is enough to go on.</summary>
+    void SetProgress(double fraction)
+    {
+        fraction = Math.Clamp(fraction, 0, 1);
+        Progress.Value = fraction;
+        var elapsed = clock.Elapsed;
+        if (!clock.IsRunning || fraction >= 1 || fraction < 0.03 || elapsed < TimeSpan.FromSeconds(4)) { EtaText.Text = ""; return; }
+        var left = TimeSpan.FromSeconds(elapsed.TotalSeconds * (1 - fraction) / fraction);
+        EtaText.Text = left.TotalSeconds < 60 ? $"남은 시간 약 {Math.Max(5, (int)Math.Ceiling(left.TotalSeconds / 5) * 5)}초"
+            : left.TotalMinutes < 90 ? $"남은 시간 약 {(int)Math.Ceiling(left.TotalMinutes)}분"
+            : $"남은 시간 약 {left.TotalHours:0.#}시간";
     }
 
     /// <summary>
@@ -355,9 +541,10 @@ public partial class MainWindow : Window
             var progress = new Progress<double>(p =>
             {
                 parts[i] = Math.Clamp(p, 0, 1);
-                Progress.Value = parts.Sum() / list.Count;
+                SetProgress(parts.Sum() / list.Count);
             });
-            var result = await converter.ConvertAsync(r.Path, r.File.Format!, to, folder, progress, ct);
+            var outFolder = InputFiles.OutputFolder(new InputFile(r.Path, relFolders.GetValueOrDefault(r.Path)), folder, KeepFoldersBox.IsChecked == true);
+            var result = await converter.ConvertAsync(r.Path, r.File.Format!, to, outFolder, progress, ct);
             parts[i] = 1;
             finished++;
             if (result.Success)
@@ -374,7 +561,7 @@ public partial class MainWindow : Window
                 r.Status = result.Message;
                 r.StatusBrush = (Brush)FindResource(result.Message.StartsWith("이미") ? "Muted" : "Bad");
             }
-            Progress.Value = parts.Sum() / list.Count;
+            SetProgress(parts.Sum() / list.Count);
             Show();
         }
 
@@ -404,7 +591,11 @@ public partial class MainWindow : Window
         foreach (var r in rows) r.CanRemove = !busy;
         foreach (var c in Chips) c.IsEnabled = !busy;
         SameFolder.IsEnabled = OtherFolder.IsEnabled = !busy;
-        if (busy) { Progress.Value = 0; OpenFolderButton.Visibility = Visibility.Collapsed; }
+        SizeBox.IsEnabled = !busy;
+        QualityBox.IsEnabled = !busy && (SelectedTarget is null || SelectedTarget.Id is "jpg" or "webp" or "avif");
+        PagesBox.IsEnabled = CombinePdf.IsEnabled = KeepFoldersBox.IsEnabled = !busy;
+        if (busy) { clock.Restart(); Progress.Value = 0; EtaText.Text = ""; OpenFolderButton.Visibility = Visibility.Collapsed; }
+        else { clock.Stop(); EtaText.Text = ""; }
     }
 
     void OnCancel(object sender, RoutedEventArgs e)
@@ -435,6 +626,7 @@ public partial class MainWindow : Window
             if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
             cts.Cancel();
         }
+        SaveSettings();
         base.OnClosing(e);
     }
 }

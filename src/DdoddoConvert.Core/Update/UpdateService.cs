@@ -26,6 +26,8 @@ public static class UpdateService
     const string DownloadPrefix = "https://github.com/dukdo2/DdoddoConvert/releases/download/";
     public const string RepositoryUrl = "https://github.com/dukdo2/DdoddoConvert";
     public const string ReleasesUrl = RepositoryUrl + "/releases";
+    /// <summary>Shared by [공유하기]: always the newest regular release's download page.</summary>
+    public const string ShareUrl = RepositoryUrl + "/releases/latest";
 
     static readonly HttpClient Http = CreateClient();
 

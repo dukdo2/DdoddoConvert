@@ -1,4 +1,4 @@
-using ImageMagick;
+﻿using ImageMagick;
 
 namespace DdoddoConvert.Core.Engines;
 
@@ -7,8 +7,11 @@ public sealed class ImageEngine : IEngine
 {
     public bool IsAvailable => true;
 
+    /// <summary>Size and quality for the next conversions (set by the window before a batch).</summary>
+    public ImageOptions Options { get; set; } = ImageOptions.Default;
+
     public bool CanConvert(FileFormat from, FileFormat to) =>
-        from.Category == Category.Image && FormatCatalog.ImageOut.Contains(to.Id) && from != to;
+        from.Category == Category.Image && FormatCatalog.ImageOut.Contains(to.Id) && (from != to || Options.Active);
 
     internal static MagickFormat ToMagick(FileFormat f) => f.Id switch
     {
@@ -30,6 +33,7 @@ public sealed class ImageEngine : IEngine
     public Task<IReadOnlyList<string>?> ConvertAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct) =>
         Task.Run(() =>
         {
+            var options = Options;   // the same for the whole file even if changed meanwhile
             ct.ThrowIfCancellationRequested();
             var read = new MagickReadSettings { Format = ToMagick(from) };
             using var frames = new MagickImageCollection();
@@ -42,7 +46,9 @@ public sealed class ImageEngine : IEngine
             if (frames.Count > 1 && KeepsAnimation(to) && from.Id is "gif" or "webp")
             {
                 frames.Coalesce();
-                foreach (var f in frames) Prepare(f, to);
+                if (options.MaxSide is int max)
+                    foreach (var f in frames) Shrink(f, max);
+                foreach (var f in frames) Prepare(f, to, options);
                 if (to.Id == "gif") frames.Optimize();
                 frames.Write(output, ToMagick(to));
             }
@@ -52,7 +58,8 @@ public sealed class ImageEngine : IEngine
                 var src = from.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
                 using var img = src.Clone();
                 img.AutoOrient();
-                Prepare(img, to);
+                if (options.MaxSide is int max) Shrink(img, max);
+                Prepare(img, to, options);
                 if (to.Id == "ico") WriteIcon(img, output);
                 else img.Write(output, ToMagick(to));
             }
@@ -60,7 +67,14 @@ public sealed class ImageEngine : IEngine
             return (IReadOnlyList<string>?)null;
         }, ct);
 
-    static void Prepare(IMagickImage<byte> img, FileFormat to)
+    /// <summary>Makes the longest side at most <paramref name="max"/> pixels; smaller pictures stay as they are.</summary>
+    static void Shrink(IMagickImage<byte> img, int max)
+    {
+        if (max <= 0 || Math.Max(img.Width, img.Height) <= max) return;
+        img.Resize(new MagickGeometry((uint)max, (uint)max) { IgnoreAspectRatio = false });
+    }
+
+    static void Prepare(IMagickImage<byte> img, FileFormat to, ImageOptions options)
     {
         if (img.ColorSpace == ColorSpace.CMYK && to.Id != "tiff" && to.Id != "jpg")
             img.TransformColorSpace(ColorProfiles.SRGB);
@@ -72,9 +86,9 @@ public sealed class ImageEngine : IEngine
         }
         switch (to.Id)
         {
-            case "jpg": img.Quality = 92; break;
-            case "webp": img.Quality = 90; break;
-            case "avif": img.Quality = 80; break;
+            case "jpg": img.Quality = (uint)(options.Quality ?? 92); break;
+            case "webp": img.Quality = (uint)(options.Quality ?? 90); break;
+            case "avif": img.Quality = (uint)(options.Quality is int q ? Math.Max(30, q - 10) : 80); break;   // AVIF looks the same at a lower number
             case "tiff": img.Settings.Compression = CompressionMethod.LZW; break;
         }
     }
