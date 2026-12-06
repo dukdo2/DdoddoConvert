@@ -7,9 +7,15 @@
 <p align="center">확장자를 안전하게 바꾸는 파일 변환 프로그램</p>
 
 <p align="center">
-  <a href="../../releases"><b>설치 파일 내려받기</b></a> ·
+  <a href="../../releases/latest"><b>설치 파일 내려받기</b></a> ·
   Windows 10/11 64비트 · 무료 · MIT 라이선스
 </p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="560" alt="또또파일변환기에 그림 4장을 넣고 바꿀 형식을 고르는 화면">
+</p>
+
+<p align="center"><a href="#english">English</a></p>
 
 ---
 
@@ -71,7 +77,7 @@
 
 ## 설치
 
-[Releases](../../releases)에서 `DdoddoConvert-<버전>-setup.exe`를 받아 실행합니다.
+[Releases](../../releases/latest)에서 `DdoddoConvert-<버전>-setup.exe`를 받아 실행합니다.
 
 - 관리자 권한 없이 지금 사용자에게만 설치됩니다.
 - .NET 런타임이 들어 있어 따로 설치할 것이 없습니다.
@@ -113,3 +119,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test -Package
 - 이미지 변환: [Magick.NET](https://github.com/dlemstra/Magick.NET) (Apache 2.0), [ImageMagick](https://imagemagick.org)과 그 라이브러리
 - PDF 합치기·나누기: [PDFsharp](https://github.com/empira/PDFsharp) 6.2.4 (MIT)
 - 고지 전문은 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 있습니다.
+
+## English
+
+DdoddoConvert is a free file converter for Windows 10/11 (64-bit). The interface is in Korean.
+
+- Rebuilds the file in the new format instead of just renaming the extension, so the result opens as expected.
+- Images (PNG, JPG, WEBP, HEIC, AVIF and more), audio (MP3, WAV, M4A, FLAC), video (MP4, WMV, or sound only) and Office documents.
+- Reads Korean HWP/HWPX documents without Hangul installed and saves them as DOCX or text.
+- Merges and splits PDFs, turns document pages into images and images into PDFs.
+- Never changes the original file.
+
+Download the installer from [Releases](../../releases/latest).
