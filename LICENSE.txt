@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
---------------------------------------------------------------------------------
-Third-party components
-
-7z.dll - 7-Zip 26.06, Copyright (C) Igor Pavlov. https://7-zip.org
-Distributed unmodified under the GNU LGPL 2.1 with the unRAR license
-restriction. Full text: 7zip-License.txt next to this file.
-The unRAR code may not be used to create RAR archives; DdoddoZip does not.
