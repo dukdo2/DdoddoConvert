@@ -1,0 +1,26 @@
+name: Publish to WinGet
+
+# 정식 릴리스(프리릴리스 제외)가 게시되면 winget-pkgs 에 새 버전 PR 을 만든다.
+# 손으로 돌릴 때는 Actions 탭에서 태그(예: v1.3.1)를 넣고 실행한다.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "winget 에 올릴 릴리스 태그 (예: v1.3.1)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: dukdo2.DdoddoConvert
+          installers-regex: '-setup\.exe$'
+          release-tag: ${{ inputs.tag || github.event.release.tag_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
