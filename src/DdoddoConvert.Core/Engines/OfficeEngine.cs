@@ -37,6 +37,9 @@ public sealed class OfficeEngine : IEngine
             _ => false,
         };
 
+    /// <summary>Page setup for Excel to PDF (also the PDF step of Excel to picture).</summary>
+    public PageOptions PageOptions { get; set; } = PageOptions.Default;
+
     // Office asks for a password in a dialog when given none; a dummy one makes it fail instead.
     const string NoPassword = "\u0001DdoddoConvert";
 
@@ -86,6 +89,7 @@ public sealed class OfficeEngine : IEngine
 
     Task ConvertCopyAsync(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
     {
+        var page = PageOptions;   // the choice at the time the job starts
         return RunSta(() =>
         {
             progress?.Report(0.1);
@@ -97,7 +101,7 @@ public sealed class OfficeEngine : IEngine
                     switch (from.Family)
                     {
                         case DocFamily.Word: Word(input, from, output, to); break;
-                        case DocFamily.Excel: Excel(input, from, output, to); break;
+                        case DocFamily.Excel: Excel(input, from, output, to, page); break;
                         case DocFamily.PowerPoint: PowerPoint(input, output, to); break;
                     }
                     break;
@@ -155,7 +159,7 @@ public sealed class OfficeEngine : IEngine
         }
     }
 
-    static void Excel(string input, FileFormat from, string output, FileFormat to)
+    static void Excel(string input, FileFormat from, string output, FileFormat to, PageOptions page)
     {
         dynamic app = Acquire("Excel.Application", "Excel");
         dynamic? wb = null;
@@ -185,7 +189,25 @@ public sealed class OfficeEngine : IEngine
             catch (COMException ex) { throw OpenError(ex); }
             try { wb.CheckCompatibility = false; } catch { }
             if (to.Id == "pdf")
+            {
+                int? paper = null;
+                if (page.Active)
+                {
+                    ApplyPageSetup(app, wb, page);
+                    paper = page.Paper switch { PaperChoice.A4 => 9, PaperChoice.A3 => 8, PaperChoice.Letter => 1, _ => null };
+                    if (paper is null)
+                        try { dynamic first = wb.Worksheets[1]; paper = Convert.ToInt32(first.PageSetup.PaperSize); Release(first); } catch { }
+                }
                 wb.ExportAsFixedFormat(Type: 0, Filename: output);
+                if (page.Active)
+                {
+                    try { PdfTools.ShrinkEnlargedPages(output, paper); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        throw new ConversionException("쪽 설정에 맞춰 PDF 쪽 크기를 맞추지 못했습니다.", ex);
+                    }
+                }
+            }
             else
             {
                 int format = to.Id switch
@@ -199,6 +221,58 @@ public sealed class OfficeEngine : IEngine
         finally
         {
             if (wb is not null) { try { wb.Close(SaveChanges: false); } catch { } Release(wb); }
+        }
+    }
+
+    /// <summary>
+    /// Sets orientation, fit and paper on every sheet of the opened (read-only) workbook; the file itself is never saved.
+    /// Chart sheets take orientation and paper only (fitting is a worksheet setting).
+    /// </summary>
+    static void ApplyPageSetup(dynamic app, dynamic wb, PageOptions page)
+    {
+        bool batched = false;
+        try { app.PrintCommunication = false; batched = true; } catch { }   // much faster; Excel 2010 and later
+        try
+        {
+            foreach (dynamic sheet in wb.Worksheets)
+            {
+                try { Setup(sheet.PageSetup, fit: true); }
+                finally { Release(sheet); }
+            }
+            // Chart sheets set while printer communication is off come out several times too big: set them normally.
+            if (batched) { try { app.PrintCommunication = true; } catch { } batched = false; }
+            foreach (dynamic chart in wb.Charts)
+            {
+                try { Setup(chart.PageSetup, fit: false); }
+                finally { Release(chart); }
+            }
+        }
+        catch (COMException ex)
+        {
+            throw new ConversionException("Excel이 쪽 설정(방향·맞춤·용지)을 바꾸지 못했습니다. 이 PC에 프린터가 하나도 없으면 바꿀 수 없습니다. 쪽 설정을 '원본대로'로 두고 다시 해 보세요.", ex);
+        }
+        finally
+        {
+            if (batched) try { app.PrintCommunication = true; } catch { }
+        }
+
+        void Setup(dynamic ps, bool fit)
+        {
+            try
+            {
+                if (page.Orientation != PageOrientationChoice.Keep)
+                    ps.Orientation = page.Orientation == PageOrientationChoice.Landscape ? 2 : 1;   // xlLandscape / xlPortrait
+                if (page.Paper != PaperChoice.Keep)
+                    ps.PaperSize = page.Paper switch { PaperChoice.A3 => 8, PaperChoice.Letter => 1, _ => 9 };   // xlPaperA3 / Letter / A4
+                if (fit && page.Fit != PageFitChoice.Keep)
+                {
+                    ps.Zoom = false;
+                    ps.FitToPagesWide = 1;
+                    // false = as many pages tall as needed
+                    ps.FitToPagesTall = page.Fit == PageFitChoice.Page ? 1 : (object)false;
+                }
+            }
+            finally { Release(ps); }
         }
     }
 

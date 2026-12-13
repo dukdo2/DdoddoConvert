@@ -136,6 +136,27 @@
                     <ComboBoxItem Content="낮음 (가장 작은 파일)" Tag="small"/>
                 </ComboBox>
             </StackPanel>
+            <StackPanel x:Name="PageOptionsRow" Orientation="Horizontal" Margin="0,4,0,4" Visibility="Collapsed">
+                <TextBlock Text="방향" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="OrientationBox" Width="110" SelectionChanged="OnPageOptionChanged">
+                    <ComboBoxItem Content="원본대로" Tag="keep"/>
+                    <ComboBoxItem Content="세로" Tag="portrait"/>
+                    <ComboBoxItem Content="가로" Tag="landscape"/>
+                </ComboBox>
+                <TextBlock Text="맞춤" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                <ComboBox x:Name="FitBox" Width="170" SelectionChanged="OnPageOptionChanged">
+                    <ComboBoxItem Content="원본대로" Tag="keep"/>
+                    <ComboBoxItem Content="모든 열을 한 쪽 너비에" Tag="width"/>
+                    <ComboBoxItem Content="시트마다 한 쪽에" Tag="page"/>
+                </ComboBox>
+                <TextBlock Text="용지" VerticalAlignment="Center" Margin="18,0,8,0"/>
+                <ComboBox x:Name="PaperBox" Width="110" SelectionChanged="OnPageOptionChanged">
+                    <ComboBoxItem Content="원본대로" Tag="keep"/>
+                    <ComboBoxItem Content="A4" Tag="a4"/>
+                    <ComboBoxItem Content="A3" Tag="a3"/>
+                    <ComboBoxItem Content="레터" Tag="letter"/>
+                </ComboBox>
+            </StackPanel>
             <CheckBox x:Name="CombinePdf" Content="한 PDF 파일로 묶기 (파일 이름 순서)" IsChecked="True" Visibility="Collapsed"
                       Margin="0,4,0,4" VerticalContentAlignment="Center" Checked="OnCombineChanged" Unchecked="OnCombineChanged"/>
             <TextBlock x:Name="TargetEmpty" Text="파일을 넣으면 고를 수 있는 확장자가 나타납니다." Foreground="{StaticResource Muted}"/>

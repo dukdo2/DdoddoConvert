@@ -180,6 +180,73 @@ public class Release1Tests
         Assert.False(one.Success);
     }
 
+    /// <summary>Each page's shown size in points (a page turned by /Rotate is reported as shown).</summary>
+    static List<(double W, double H)> PageSizes(string pdf)
+    {
+        using var doc = PdfSharp.Pdf.IO.PdfReader.Open(pdf, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+        return doc.Pages.Cast<PdfSharp.Pdf.PdfPage>().Select(p =>
+        {
+            double w = p.MediaBox.Width, h = p.MediaBox.Height;
+            return p.Rotate % 180 != 0 ? (h, w) : (w, h);
+        }).ToList();
+    }
+
+    [Fact]
+    public async Task ExcelPageSetupIsUsedForPdf()
+    {
+        if (!OfficeEngine.Has(DocFamily.Excel)) return;
+        var dir = Dir("excel-page");
+        var src = Path.Combine(dir, "넓은 표.xlsx");
+        Office.MakeWideXlsx(src);
+        var before = Samples.Hash(src);
+        var xlsx = FormatCatalog.Get("xlsx");
+        var pdf = FormatCatalog.Get("pdf");
+
+        // As saved: portrait at 100%, so the wide sheet takes many pages.
+        var plain = await new Converter().ConvertAsync(src, xlsx, pdf, Path.Combine(dir, "plain"));
+        Assert.True(plain.Success, plain.Message);
+        var plainPages = PageSizes(plain.Output!);
+        Assert.True(plainPages.Count > 4, $"{plainPages.Count} pages");
+
+        // Landscape A3, each sheet on one page: the sheet and the chart sheet are one page each.
+        var c = new Converter { PageOptions = new PageOptions(PageOrientationChoice.Landscape, PageFitChoice.Page, PaperChoice.A3) };
+        var one = await c.ConvertAsync(src, xlsx, pdf, Path.Combine(dir, "one"));
+        Assert.True(one.Success, one.Message);
+        var onePages = PageSizes(one.Output!);
+        Assert.Equal(2, onePages.Count);
+        Assert.All(onePages, s => { Assert.InRange(s.W, 1188, 1193); Assert.InRange(s.H, 840, 844); });   // A3 landscape
+
+        // Portrait A4, all columns on one page wide: fewer pages than as saved, all A4 portrait.
+        c.PageOptions = new PageOptions(PageOrientationChoice.Portrait, PageFitChoice.Width, PaperChoice.A4);
+        var wide = await c.ConvertAsync(src, xlsx, pdf, Path.Combine(dir, "wide"));
+        Assert.True(wide.Success, wide.Message);
+        var widePages = PageSizes(wide.Output!);
+        Assert.InRange(widePages.Count, 2, plainPages.Count - 1);
+        Assert.All(widePages, s => { Assert.InRange(s.W, 593, 597); Assert.InRange(s.H, 840, 844); });   // A4 portrait
+
+        // Excel to picture goes through the same PDF step: one picture per page.
+        c.PageOptions = new PageOptions(PageOrientationChoice.Landscape, PageFitChoice.Page, PaperChoice.A4);
+        var png = await c.ConvertAsync(src, xlsx, FormatCatalog.Get("png"), Path.Combine(dir, "png"));
+        Assert.True(png.Success, png.Message);
+        Assert.Equal(2, png.Outputs.Count);
+        var info = new MagickImageInfo(png.Outputs[0]);
+        Assert.True(info.Width > info.Height, $"{info.Width}x{info.Height}");
+
+        Assert.Equal(before, Samples.Hash(src));   // the workbook itself is never changed
+    }
+
+    [Fact]
+    public void PageSetupIsRemembered()
+    {
+        var path = Path.Combine(Dir("page-settings"), "settings.json");
+        var s = new AppSettings { PageOrientation = "landscape", PageFit = "width", PaperSize = "a3" };
+        s.Save(path);
+        var o = AppSettings.Load(path).ToPageOptions();
+        Assert.Equal(new PageOptions(PageOrientationChoice.Landscape, PageFitChoice.Width, PaperChoice.A3), o);
+        Assert.True(o.Active);
+        Assert.False(new AppSettings().ToPageOptions().Active);   // default leaves the workbook's own setup
+    }
+
     [Fact]
     public void PageListsAreRead()
     {

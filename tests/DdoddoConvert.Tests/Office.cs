@@ -63,6 +63,28 @@ static class Office
         finally { app.Quit(); Marshal.FinalReleaseComObject(app); }
     });
 
+    /// <summary>A sheet far wider and longer than one page (40 columns, 150 rows) plus a chart sheet.</summary>
+    public static void MakeWideXlsx(string path) => Sta(() =>
+    {
+        dynamic app = Activator.CreateInstance(Type.GetTypeFromProgID("Excel.Application")!)!;
+        try
+        {
+            app.Visible = false;
+            app.DisplayAlerts = false;
+            dynamic wb = app.Workbooks.Add();
+            dynamic ws = wb.Worksheets[1];
+            ws.Range["A1:AN150"].Formula = "=ROW()*COLUMN()";
+            ws.PageSetup.Orientation = 1;      // portrait, 100%
+            ws.PageSetup.Zoom = 100;
+            dynamic chart = wb.Charts.Add();
+            chart.SetSourceData(ws.Range["A1:C10"]);
+            chart.PageSetup.Orientation = 1;
+            wb.SaveAs(Filename: path, FileFormat: 51);
+            wb.Close(SaveChanges: false);
+        }
+        finally { app.Quit(); Marshal.FinalReleaseComObject(app); }
+    });
+
     public static void MakePptx(string path) => Sta(() =>
     {
         dynamic app = Activator.CreateInstance(Type.GetTypeFromProgID("PowerPoint.Application")!)!;

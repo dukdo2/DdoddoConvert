@@ -99,6 +99,10 @@ public partial class MainWindow : Window
             Select(SizeBox, settings.ImageMaxSide.ToString());
             Select(QualityBox, settings.ImageQuality);
             converter.ImageOptions = settings.ToImageOptions();
+            Select(OrientationBox, settings.PageOrientation);
+            Select(FitBox, settings.PageFit);
+            Select(PaperBox, settings.PaperSize);
+            converter.PageOptions = settings.ToPageOptions();
         }
         finally { applyingSettings = false; }
 
@@ -114,6 +118,9 @@ public partial class MainWindow : Window
         settings.CombinePdf = CombinePdf.IsChecked == true;
         settings.ImageMaxSide = int.TryParse((SizeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var side) ? side : 0;
         settings.ImageQuality = (QualityBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "high";
+        settings.PageOrientation = (OrientationBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
+        settings.PageFit = (FitBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
+        settings.PaperSize = (PaperBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         if (category is { } c && SelectedTarget is { } t) settings.LastTarget[c.ToString()] = t.Id;
         settings.Save(SettingsFile);
     }
@@ -124,6 +131,13 @@ public partial class MainWindow : Window
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
         Refresh();   // with a size or quality set, the same format can be chosen too
+    }
+
+    void OnPageOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+        converter.PageOptions = settings.ToPageOptions();
     }
 
     void OnPagesChanged(object sender, TextChangedEventArgs e)
@@ -341,6 +355,9 @@ public partial class MainWindow : Window
         bool imageOut = category == Category.Image && to?.Category == Category.Image;
         ImageOptionsRow.Visibility = imageOut || (category == Category.Image && to is null && rows.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
         QualityBox.IsEnabled = QualityLabel.IsEnabled = to is null || to.Id is "jpg" or "webp" or "avif";
+        // Excel to PDF, and Excel to pictures (made from the PDF), take a page setup.
+        PageOptionsRow.Visibility = tool is null && to is not null && (to.Id == "pdf" || to.Category == Category.Image) &&
+            rows.Any(r => r.File.Format!.Family == DocFamily.Excel) ? Visibility.Visible : Visibility.Collapsed;
         string? note = null;
         if (tool is not null)
             note = tool switch
@@ -389,6 +406,7 @@ public partial class MainWindow : Window
         if ((to is null && tool is null) || rows.Count == 0) return;
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
+        converter.PageOptions = settings.ToPageOptions();
         string? folder = OtherFolder.IsChecked == true ? otherFolder : null;
         if (!CheckBeforeConverting(to ?? FormatCatalog.Get("pdf"), folder)) return;
 
@@ -594,6 +612,7 @@ public partial class MainWindow : Window
         SizeBox.IsEnabled = !busy;
         QualityBox.IsEnabled = !busy && (SelectedTarget is null || SelectedTarget.Id is "jpg" or "webp" or "avif");
         PagesBox.IsEnabled = CombinePdf.IsEnabled = KeepFoldersBox.IsEnabled = !busy;
+        OrientationBox.IsEnabled = FitBox.IsEnabled = PaperBox.IsEnabled = !busy;
         if (busy) { clock.Restart(); Progress.Value = 0; EtaText.Text = ""; OpenFolderButton.Visibility = Visibility.Collapsed; }
         else { clock.Stop(); EtaText.Text = ""; }
     }

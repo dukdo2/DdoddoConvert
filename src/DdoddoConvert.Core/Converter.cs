@@ -30,6 +30,8 @@ public sealed class Converter
 
     /// <summary>Size and quality of converted pictures.</summary>
     public ImageOptions ImageOptions { get => image.Options; set => image.Options = value; }
+    /// <summary>Excel to PDF (and Excel to picture) page setup.</summary>
+    public PageOptions PageOptions { get => office.PageOptions; set => office.PageOptions = value; }
     public static bool HasOffice(DocFamily f) => OfficeEngine.Has(f);
 
     /// <summary>
