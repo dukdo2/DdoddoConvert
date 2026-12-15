@@ -74,10 +74,27 @@ public partial class MainWindow : Window
         {
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
             if (args.Length > 0) AddFiles(args);
+            StartPendingTimer();
             await StartupUpdateAsync();
         };
         InitVersion();
         Refresh();
+    }
+
+    /// <summary>Adds the files other copies of the program passed on (several files chosen in Explorer's right-click menu).</summary>
+    void StartPendingTimer()
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        timer.Tick += (_, _) =>
+        {
+            if (cts is not null) return;   // not while converting
+            var files = App.TakePending();
+            if (files.Count == 0) return;
+            AddFiles(files);
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        };
+        timer.Start();
     }
 
     // ---------- remembered choices ----------
@@ -98,7 +115,10 @@ public partial class MainWindow : Window
             CombinePdf.IsChecked = settings.CombinePdf;
             Select(SizeBox, settings.ImageMaxSide.ToString());
             Select(QualityBox, settings.ImageQuality);
+            StripBox.IsChecked = settings.StripMetadata;
             converter.ImageOptions = settings.ToImageOptions();
+            Select(VideoSizeBox, settings.VideoSize);
+            converter.VideoOptions = settings.ToVideoOptions();
             Select(OrientationBox, settings.PageOrientation);
             Select(FitBox, settings.PageFit);
             Select(PaperBox, settings.PaperSize);
@@ -118,6 +138,8 @@ public partial class MainWindow : Window
         settings.CombinePdf = CombinePdf.IsChecked == true;
         settings.ImageMaxSide = int.TryParse((SizeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var side) ? side : 0;
         settings.ImageQuality = (QualityBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "high";
+        settings.StripMetadata = StripBox.IsChecked == true;
+        settings.VideoSize = (VideoSizeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PageOrientation = (OrientationBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PageFit = (FitBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PaperSize = (PaperBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
@@ -131,6 +153,22 @@ public partial class MainWindow : Window
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
         Refresh();   // with a size or quality set, the same format can be chosen too
+    }
+
+    void OnImageCheckChanged(object sender, RoutedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+        converter.ImageOptions = settings.ToImageOptions();
+        Refresh();   // removing hidden data also works for the same format
+    }
+
+    void OnVideoOptionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+        converter.VideoOptions = settings.ToVideoOptions();
+        Refresh();   // with a smaller size, the same format can be chosen too
     }
 
     void OnPageOptionChanged(object sender, SelectionChangedEventArgs e)
@@ -231,7 +269,7 @@ public partial class MainWindow : Window
         if (unsupported.Count > 0)
             msg.Add("다음 파일은 넣지 않았습니다.\n- " + string.Join("\n- ", unsupported.Take(10)) +
                     (unsupported.Count > 10 ? $"\n외 {unsupported.Count - 10}개" : ""));
-        if (msg.Count > 0) MessageBox.Show(this, string.Join("\n\n", msg), "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (msg.Count > 0) MessageBox.Show(this, string.Join("\n\n", msg), "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     void OnRemove(object sender, RoutedEventArgs e)
@@ -354,6 +392,8 @@ public partial class MainWindow : Window
         PagesRow.Visibility = tool == PdfTool.Extract ? Visibility.Visible : Visibility.Collapsed;
         bool imageOut = category == Category.Image && to?.Category == Category.Image;
         ImageOptionsRow.Visibility = imageOut || (category == Category.Image && to is null && rows.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
+        VideoOptionsRow.Visibility = category == Category.Video && converter.HasFfmpeg && rows.Count > 0 &&
+            (to is null || to.Category == Category.Video || to.Id == "gif") ? Visibility.Visible : Visibility.Collapsed;
         QualityBox.IsEnabled = QualityLabel.IsEnabled = to is null || to.Id is "jpg" or "webp" or "avif";
         // Excel to PDF, and Excel to pictures (made from the PDF), take a page setup.
         PageOptionsRow.Visibility = tool is null && to is not null && (to.Id == "pdf" || to.Category == Category.Image) &&
@@ -406,6 +446,7 @@ public partial class MainWindow : Window
         if ((to is null && tool is null) || rows.Count == 0) return;
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
+        converter.VideoOptions = settings.ToVideoOptions();
         converter.PageOptions = settings.ToPageOptions();
         string? folder = OtherFolder.IsChecked == true ? otherFolder : null;
         if (!CheckBeforeConverting(to ?? FormatCatalog.Get("pdf"), folder)) return;
@@ -437,7 +478,7 @@ public partial class MainWindow : Window
         {
             if (Preflight.CannotWrite(f) is { } problem)
             {
-                MessageBox.Show(this, $"{problem}\n{f}\n\n[다른 폴더]를 골라 저장할 곳을 바꿔 주세요.", "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, $"{problem}\n{f}\n\n[다른 폴더]를 골라 저장할 곳을 바꿔 주세요.", "또또변환기", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
         }
@@ -445,7 +486,7 @@ public partial class MainWindow : Window
         if (shortfalls.Count > 0)
         {
             var lines = string.Join("\n", shortfalls.Select(s => $"{s.Drive} 남은 공간 {FileSize(s.Free)}, 필요할 수 있는 공간 약 {FileSize(s.Need)}"));
-            var answer = MessageBox.Show(this, $"저장할 드라이브의 공간이 모자랄 수 있습니다.\n{lines}\n\n그래도 바꿀까요?", "또또파일변환기",
+            var answer = MessageBox.Show(this, $"저장할 드라이브의 공간이 모자랄 수 있습니다.\n{lines}\n\n그래도 바꿀까요?", "또또변환기",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return false;
         }
@@ -641,7 +682,7 @@ public partial class MainWindow : Window
     {
         if (cts is not null)
         {
-            var r = MessageBox.Show(this, "아직 바꾸는 중입니다. 멈추고 닫을까요?", "또또파일변환기", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var r = MessageBox.Show(this, "아직 바꾸는 중입니다. 멈추고 닫을까요?", "또또변환기", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
             cts.Cancel();
         }

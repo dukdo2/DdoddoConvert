@@ -6,3 +6,11 @@ artifacts/
 *.suo
 TestResults/
 
+
+# Local notes for working with several AI tools: never committed
+TODO_*.md
+AGENTS.md
+
+# 멀티 AI 자동 전환 임시 상태 파일
+HANDOFF.md
+.agent_state.json

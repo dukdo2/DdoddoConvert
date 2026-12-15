@@ -10,15 +10,28 @@ public partial class App : Application
     public static string StateFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DdoddoConvert");
 
+    /// <summary>Files handed over by other copies of the program (Explorer right-click starts one program per file).</summary>
+    public static string PendingFolder { get; } = Path.Combine(StateFolder, "pending");
+
+    Mutex? primary;
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        // With several files chosen in Explorer, only the first copy opens a window; the others pass their file on and end.
+        primary = new Mutex(true, @"Local\DdoddoConvert.Primary", out bool first);
+        var files = e.Args.Where(a => !a.StartsWith('/') && File.Exists(a)).ToArray();
+        if (!first && files.Length > 0 && HandOver(files))
+        {
+            Shutdown();
+            return;
+        }
         ErrorLog.Folder = Path.Combine(StateFolder, "logs");
         // Anything not handled elsewhere: write it down and keep the program open where possible.
         DispatcherUnhandledException += (_, args) =>
         {
             ErrorLog.Write("처리하지 못한 오류 (화면)", args.Exception);
             MessageBox.Show("예상하지 못한 오류가 났습니다. 같은 일이 반복되면 [정보] → [문제 신고]로 알려 주세요.\n\n" + args.Exception.Message,
-                "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Error);
+                "또또변환기", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -29,6 +42,40 @@ public partial class App : Application
             args.SetObserved();
         };
         base.OnStartup(e);
+    }
+
+    static bool HandOver(string[] files)
+    {
+        try
+        {
+            Directory.CreateDirectory(PendingFolder);
+            var name = Path.Combine(PendingFolder, Guid.NewGuid().ToString("N"));
+            File.WriteAllLines(name + ".tmp", files.Select(Path.GetFullPath));
+            File.Move(name + ".tmp", name + ".txt");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Takes the files other copies passed on (see <see cref="HandOver"/>).</summary>
+    public static List<string> TakePending()
+    {
+        var list = new List<string>();
+        try
+        {
+            if (!Directory.Exists(PendingFolder)) return list;
+            foreach (var f in Directory.EnumerateFiles(PendingFolder, "*.txt"))
+            {
+                try
+                {
+                    list.AddRange(File.ReadAllLines(f).Where(l => l.Length > 0));
+                    File.Delete(f);
+                }
+                catch (IOException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return list;
     }
 
     protected override void OnExit(ExitEventArgs e)

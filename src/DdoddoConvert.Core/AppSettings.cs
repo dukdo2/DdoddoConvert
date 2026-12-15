@@ -21,6 +21,10 @@ public sealed class AppSettings
     public string PageFit { get; set; } = "keep";
     /// <summary>Excel to PDF: "keep", "a4", "a3" or "letter".</summary>
     public string PaperSize { get; set; } = "keep";
+    /// <summary>Pictures: remove location, camera and other hidden information.</summary>
+    public bool StripMetadata { get; set; }
+    /// <summary>Videos: "keep", "720" (small) or "480" (very small).</summary>
+    public string VideoSize { get; set; } = "keep";
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -52,7 +56,9 @@ public sealed class AppSettings
         "normal" => ImageOptions.Normal,
         "small" => ImageOptions.Small,
         _ => null,
-    });
+    }, StripMetadata);
+
+    public VideoOptions ToVideoOptions() => new(VideoSize switch { "720" => VideoSizeChoice.Small720, "480" => VideoSizeChoice.Small480, _ => VideoSizeChoice.Keep });
 
     public PageOptions ToPageOptions() => new(
         PageOrientation switch { "portrait" => PageOrientationChoice.Portrait, "landscape" => PageOrientationChoice.Landscape, _ => PageOrientationChoice.Keep },
@@ -75,10 +81,22 @@ public sealed record PageOptions(
 }
 
 /// <summary>Size and quality of converted pictures. Null keeps the picture's size / uses the format's default quality.</summary>
-public sealed record ImageOptions(int? MaxSide = null, int? Quality = null)
+public sealed record ImageOptions(int? MaxSide = null, int? Quality = null, bool StripMetadata = false)
 {
     public const int Normal = 80, Small = 65;
     public static readonly ImageOptions Default = new();
     /// <summary>Changes the picture itself, so even the same format is worth writing again.</summary>
-    public bool Active => MaxSide is > 0 || Quality is not null;
+    public bool Active => MaxSide is > 0 || Quality is not null || StripMetadata;
+}
+
+public enum VideoSizeChoice { Keep, Small720, Small480 }
+
+/// <summary>Size and quality preset of converted videos: original, small (720p) or very small (480p). Needs ffmpeg.</summary>
+public sealed record VideoOptions(VideoSizeChoice Size = VideoSizeChoice.Keep)
+{
+    public static readonly VideoOptions Default = new();
+    /// <summary>Makes the file smaller, so even the same format is worth writing again.</summary>
+    public bool Active => Size != VideoSizeChoice.Keep;
+    /// <summary>Tallest picture in pixels (0 = as is).</summary>
+    public int MaxHeight => Size switch { VideoSizeChoice.Small720 => 720, VideoSizeChoice.Small480 => 480, _ => 0 };
 }

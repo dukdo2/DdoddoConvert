@@ -48,7 +48,7 @@ public sealed class ImageEngine : IEngine
                 frames.Coalesce();
                 if (options.MaxSide is int max)
                     foreach (var f in frames) Shrink(f, max);
-                foreach (var f in frames) Prepare(f, to, options);
+                foreach (var f in frames) { Prepare(f, to, options); if (options.StripMetadata) StripInfo(f); }
                 if (to.Id == "gif") frames.Optimize();
                 frames.Write(output, ToMagick(to));
             }
@@ -57,7 +57,8 @@ public sealed class ImageEngine : IEngine
                 // Icons hold several sizes: use the largest. Other multi-frame files: the first frame.
                 var src = from.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
                 using var img = src.Clone();
-                img.AutoOrient();
+                img.AutoOrient();   // the rotation is applied to the pixels first, so removing the Exif orientation changes nothing
+                if (options.StripMetadata) StripInfo(img);
                 if (options.MaxSide is int max) Shrink(img, max);
                 Prepare(img, to, options);
                 if (to.Id == "ico") WriteIcon(img, output);
@@ -66,6 +67,16 @@ public sealed class ImageEngine : IEngine
             progress?.Report(1);
             return (IReadOnlyList<string>?)null;
         }, ct);
+
+    /// <summary>Removes Exif (camera, date, GPS location), XMP and other hidden data; the colours are kept by converting to sRGB first.</summary>
+    internal static void StripInfo(IMagickImage<byte> img)
+    {
+        var profile = img.GetColorProfile();
+        bool isSrgb = profile?.Description?.StartsWith("sRGB", StringComparison.OrdinalIgnoreCase) == true;
+        if (profile is not null && !isSrgb && img.ColorSpace != ColorSpace.CMYK)
+            img.TransformColorSpace(profile, ColorProfiles.SRGB);
+        img.Strip();
+    }
 
     /// <summary>Makes the longest side at most <paramref name="max"/> pixels; smaller pictures stay as they are.</summary>
     static void Shrink(IMagickImage<byte> img, int max)

@@ -47,6 +47,7 @@ internal static class HwpxReader
             if (sections.Count == 0) throw new ConversionException("한글 문서(HWPX)가 아니거나 내용이 없습니다.");
 
             var ctx = new Ctx(zip, items);
+            ReadHeader(zip, ctx);
             var doc = new HangulDoc();
             foreach (var name in sections)
             {
@@ -56,11 +57,103 @@ internal static class HwpxReader
                 if (root is null) continue;
                 foreach (var p in root.Elements().Where(e => e.Name.LocalName == "p")) ReadParagraph(p, doc.Blocks, ctx);
             }
+            doc.Page = ctx.Page;
             return doc;
         }
     }
 
-    sealed record Ctx(ZipArchive Zip, Dictionary<string, string> Items);
+    sealed record Ctx(ZipArchive Zip, Dictionary<string, string> Items)
+    {
+        public readonly Dictionary<string, CharStyle> CharStyles = [];
+        public readonly Dictionary<string, ParaStyle> ParaStyles = [];
+        public readonly Dictionary<string, string> FillColors = [];
+        public PageSetup? Page;
+    }
+
+    static XElement? Child(XElement? e, string name) => e?.Elements().FirstOrDefault(x => x.Name.LocalName == name);
+    static string Attr(XElement? e, string name) => (string?)e?.Attribute(name) ?? "";
+
+    /// <summary>Contents/header.xml: fonts, character shapes, paragraph shapes and cell fills, by id.</summary>
+    static void ReadHeader(ZipArchive zip, Ctx ctx)
+    {
+        var entry = zip.GetEntry("Contents/header.xml");
+        if (entry is null) return;
+        XElement? root;
+        try { root = Load(entry).Root; }
+        catch (ConversionException) { return; }   // formatting is lost, the text is still read
+        if (root is null) return;
+
+        var faces = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ff in root.Descendants().Where(e => e.Name.LocalName == "fontface"))
+        {
+            var map = new Dictionary<string, string>();
+            foreach (var f in ff.Elements().Where(e => e.Name.LocalName == "font"))
+                map[Attr(f, "id")] = Attr(f, "face");
+            faces[Attr(ff, "lang")] = map;
+        }
+        string Face(string lang, string id) => faces.TryGetValue(lang, out var m) && m.TryGetValue(id, out var n) ? n : "";
+
+        foreach (var cp in root.Descendants().Where(e => e.Name.LocalName == "charPr"))
+        {
+            var fr = Child(cp, "fontRef");
+            var hangul = Face("HANGUL", Attr(fr, "hangul"));
+            var latin = Face("LATIN", Attr(fr, "latin"));
+            if (hangul.Length == 0) hangul = latin;
+            int size = int.TryParse(Attr(cp, "height"), out var h) && h >= 100 ? h / 50 : 20;   // 1/100 pt -> half points
+            var ul = Child(cp, "underline");
+            var st = Child(cp, "strikeout");
+            var color = HangulStyleMapper.Hex(Attr(cp, "textColor"));
+            var shade = HangulStyleMapper.Hex(Attr(cp, "shadeColor"));
+            var ulType = Attr(ul, "type").ToUpperInvariant();
+            ctx.CharStyles[Attr(cp, "id")] = new CharStyle
+            {
+                FontName = hangul, FontNameLatin = latin, SizeHalfPoints = size,
+                Bold = Child(cp, "bold") is not null, Italic = Child(cp, "italic") is not null,
+                Underline = ul is not null && ulType is not ("NONE" or "TOP"),
+                Strikeout = st is not null && Attr(st, "shape").ToUpperInvariant() is not ("" or "NONE"),
+                Superscript = Child(cp, "supscript") is not null, Subscript = Child(cp, "subscript") is not null,
+                ColorHex = color == "000000" ? "" : color, ShadeHex = shade == "FFFFFF" ? "" : shade,
+            };
+        }
+
+        foreach (var pp in root.Descendants().Where(e => e.Name.LocalName == "paraPr"))
+        {
+            var align = Attr(Child(pp, "align"), "horizontal").ToUpperInvariant() switch
+            { "JUSTIFY" or "DISTRIBUTE" or "DISTRIBUTE_SPACE" => "both", "CENTER" => "center", "RIGHT" => "right", "LEFT" => "left", _ => "" };
+            // Margins may sit in a switch with a "default" and a newer "case" branch: the default one is read.
+            var margins = pp.Descendants().Where(e => e.Name.LocalName == "margin").ToList();
+            var margin = margins.FirstOrDefault(m => !m.Ancestors().Any(a => a.Name.LocalName == "case")) ?? margins.FirstOrDefault();
+            int M(string n) => int.TryParse(Attr(Child(margin, n), "value"), out var v) ? Math.Clamp(v / 5, -20000, 20000) : 0;
+            var ls = pp.Descendants().FirstOrDefault(e => e.Name.LocalName == "lineSpacing");
+            int percent = 0;
+            if (ls is not null && Attr(ls, "type").Equals("PERCENT", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(Attr(ls, "value"), out var pv) && pv is >= 50 and <= 500) percent = pv;
+            ctx.ParaStyles[Attr(pp, "id")] = new ParaStyle
+            {
+                Align = align, LeftMarginTwips = M("left"), RightMarginTwips = M("right"), FirstLineIndentTwips = M("intent"),
+                SpaceBeforeTwips = Math.Max(0, M("prev")), SpaceAfterTwips = Math.Max(0, M("next")), LineSpacingPercent = percent,
+            };
+        }
+
+        foreach (var bf in root.Descendants().Where(e => e.Name.LocalName == "borderFill"))
+        {
+            var brush = bf.Descendants().FirstOrDefault(e => e.Name.LocalName == "winBrush");
+            var c = HangulStyleMapper.Hex(Attr(brush, "faceColor"));
+            ctx.FillColors[Attr(bf, "id")] = c == "FFFFFF" ? "" : c;
+        }
+    }
+
+    static void ReadPage(XElement secPr, Ctx ctx)
+    {
+        var page = Child(secPr, "pagePr");
+        if (page is null || ctx.Page is not null) return;
+        var m = Child(page, "margin");
+        int V(XElement? e, string a) => Math.Clamp(Int(e, a) / 5, 0, 60000);
+        int w = V(page, "width"), h = V(page, "height");
+        if (w <= 0 || h <= 0) return;
+        // The "landscape" attribute is not trusted: the page is wide when its width is the larger side.
+        ctx.Page = new PageSetup(w, h, V(m, "left"), V(m, "right"), V(m, "top"), V(m, "bottom"), V(m, "header"), V(m, "footer"), V(m, "gutter"), w > h);
+    }
 
     static XDocument Load(ZipArchiveEntry entry)
     {
@@ -73,32 +166,37 @@ internal static class HwpxReader
 
     static void ReadParagraph(XElement p, List<Block> output, Ctx ctx)
     {
-        var sb = new StringBuilder();
+        var pstyle = ctx.ParaStyles.TryGetValue(Attr(p, "paraPrIDRef"), out var ps) ? ps : ParaStyle.Default;
+        var runs = new List<TextRun>();
+        var current = CharStyle.Default;
         bool hadObject = false;
+        void Add(string text) => runs.Add(new TextRun(text, current));
         void Flush()
         {
-            var text = sb.ToString().TrimEnd('\n');
-            if (text.Trim().Length > 0) output.Add(new Para(text));
-            sb.Clear();
+            var para = Para.Make(runs, pstyle);
+            if (para.Text.Trim().Length > 0) output.Add(para);
+            runs.Clear();
         }
 
         foreach (var run in p.Elements().Where(e => e.Name.LocalName == "run"))
         {
+            current = ctx.CharStyles.TryGetValue(Attr(run, "charPrIDRef"), out var cs) ? cs : CharStyle.Default;
             foreach (var x in run.Elements())
             {
                 switch (x.Name.LocalName)
                 {
+                    case "secPr": ReadPage(x, ctx); break;
                     case "t":
                         foreach (var node in x.Nodes())
                         {
-                            if (node is XText t) sb.Append(t.Value);
+                            if (node is XText t) Add(t.Value);
                             else if (node is XElement e)
                                 switch (e.Name.LocalName)
                                 {
-                                    case "tab": sb.Append('\t'); break;
-                                    case "lineBreak": sb.Append('\n'); break;
-                                    case "nbSpace" or "fwSpace": sb.Append(' '); break;
-                                    case "hyphen": sb.Append('-'); break;
+                                    case "tab": Add("\t"); break;
+                                    case "lineBreak": Add("\n"); break;
+                                    case "nbSpace" or "fwSpace": Add(" "); break;
+                                    case "hyphen": Add("-"); break;
                                 }
                         }
                         break;
@@ -119,19 +217,20 @@ internal static class HwpxReader
                         if (output.Count > before) hadObject = true;
                         break;
                     case "ctrl":
+                        foreach (var sec in x.Elements().Where(e => e.Name.LocalName == "secPr")) ReadPage(sec, ctx);
                         foreach (var note in x.Elements().Where(e => e.Name.LocalName is "footNote" or "endNote"))
                         {
                             var notes = new List<Block>();
                             foreach (var np in note.Descendants().Where(e => e.Name.LocalName == "p")) ReadParagraph(np, notes, ctx);
                             Flush();
-                            foreach (var n in notes) output.Add(n is Para para ? para with { Text = "※ " + para.Text } : n);
+                            foreach (var n in notes) output.Add(n is Para para ? para.Prefixed("※ ") : n);
                         }
                         break;   // header, footer, column and page settings are left out
                 }
             }
         }
-        var rest = sb.ToString().TrimEnd('\n');
-        if (rest.Trim().Length > 0 || !hadObject) output.Add(new Para(rest));
+        var rest = Para.Make(runs, pstyle);
+        if (rest.Text.Trim().Length > 0 || !hadObject) output.Add(rest);
     }
 
     static void ReadDrawing(XElement shape, List<Block> output, Ctx ctx)
@@ -184,9 +283,14 @@ internal static class HwpxReader
                 int col = addr is null ? colIndex : Int(addr, "colAddr"), row = addr is null ? rowIndex : Int(addr, "rowAddr");
                 int colSpan = Math.Max(1, Int(span, "colSpan", 1)), rowSpan = Math.Max(1, Int(span, "rowSpan", 1));
                 var blocks = new List<Block>();
+                string valign = "";
                 foreach (var sub in tc.Elements().Where(e => e.Name.LocalName == "subList"))
+                {
+                    valign = Attr(sub, "vertAlign").ToUpperInvariant() switch { "CENTER" => "center", "BOTTOM" => "bottom", _ => valign };
                     foreach (var p in sub.Elements().Where(e => e.Name.LocalName == "p")) ReadParagraph(p, blocks, ctx);
-                cells.Add(new Cell(row, col, rowSpan, colSpan, Int(sz, "width") / 5, blocks));
+                }
+                var bg = ctx.FillColors.TryGetValue(Attr(tc, "borderFillIDRef"), out var fc) ? fc : "";
+                cells.Add(new Cell(row, col, rowSpan, colSpan, Int(sz, "width") / 5, blocks, bg, valign));
                 colIndex = col + colSpan;
             }
             rowIndex++;

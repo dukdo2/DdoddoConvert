@@ -26,7 +26,7 @@ public partial class MainWindow
     void InitVersion()
     {
         var v = AppVersion.Current;
-        Title = v.IsPrerelease ? "또또파일변환기 (베타)" : "또또파일변환기";
+        Title = v.IsPrerelease ? "또또변환기 (베타)" : "또또변환기";
         VersionText.Text = "버전 " + v.Display;
     }
 
@@ -45,7 +45,7 @@ public partial class MainWindow
         if (lastRun is not null && lastRun < current)
         {
             updatedFrom = lastRun;
-            ShowBanner(BannerMode.JustUpdated, $"또또파일변환기 {current.Display}(으)로 업데이트했습니다.", "바뀐 점 보기");
+            ShowBanner(BannerMode.JustUpdated, $"또또변환기 {current.Display}(으)로 업데이트했습니다.", "바뀐 점 보기");
             return;
         }
         if (Environment.GetEnvironmentVariable("DDC_NO_UPDATE") == "1") return;

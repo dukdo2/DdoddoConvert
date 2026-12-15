@@ -32,6 +32,8 @@ public sealed class Converter
     public ImageOptions ImageOptions { get => image.Options; set => image.Options = value; }
     /// <summary>Excel to PDF (and Excel to picture) page setup.</summary>
     public PageOptions PageOptions { get => office.PageOptions; set => office.PageOptions = value; }
+    /// <summary>Size preset of converted videos (needs ffmpeg).</summary>
+    public VideoOptions VideoOptions { get => ffmpeg.Options; set => ffmpeg.Options = value; }
     public static bool HasOffice(DocFamily f) => OfficeEngine.Has(f);
 
     /// <summary>
@@ -44,6 +46,8 @@ public sealed class Converter
     {
         if (from.Category == Category.Video && to.Category == Category.Audio)   // the sound of a video
             return ffmpeg.CanConvert(from, to) ? ffmpeg : windowsMedia.CanConvert(from, to) ? windowsMedia : null;
+        if (from.Category == Category.Video && to.Id == "gif")   // an animated picture needs ffmpeg
+            return ffmpeg.CanConvert(from, to) ? ffmpeg : null;
         if (from.Category != to.Category)
             return docImage.CanConvert(from, to) ? docImage : null;
         return from.Category switch
@@ -78,7 +82,7 @@ public sealed class Converter
         {
             Category.Document => DocImageEngine.DocToImage,
             Category.Image => DocImageEngine.ImageToDoc,
-            Category.Video => FormatCatalog.AudioOut,
+            Category.Video => [.. FormatCatalog.AudioOut, "gif"],
             _ => [],
         };
         return order.Concat(cross).Select(FormatCatalog.Get).Where(to => EngineFor(from, to) is not null).ToList();
@@ -123,7 +127,8 @@ public sealed class Converter
     /// <summary>Things worth knowing before converting, e.g. "only the first sheet is kept".</summary>
     public static string? NoteFor(FileFormat from, FileFormat to) => (from.Id, to.Id) switch
     {
-        _ when from.Family == DocFamily.Hangul => "한글 문서의 글·표·그림을 옮깁니다. 글꼴·쪽 배치·머리말처럼 모양은 원본과 다를 수 있습니다.",
+        _ when from.Family == DocFamily.Hangul => "한글 문서의 글·표·그림과 글자·문단 모양(글꼴, 크기, 굵게, 색, 정렬, 들여쓰기)을 옮깁니다. 머리말·쪽 번호처럼 일부 모양은 원본과 다를 수 있습니다.",
+        _ when from.Category == Category.Video && to.Id == "gif" => $"앞부분 {FfmpegEngine.MaxGifSeconds}초까지, 초당 12장으로 움직이는 GIF를 만듭니다. 크기를 고르지 않으면 세로 480픽셀로 줄입니다.",
         _ when from.Category == Category.Video && to.Category == Category.Audio => "영상의 소리만 뽑아 음원 파일로 만듭니다. 소리가 없는 영상은 바꿀 수 없습니다.",
         (_, "csv") when from.Family == DocFamily.Excel => "CSV에는 첫 번째 시트의 값만 저장됩니다.",
         (_, "jpg" or "png") when from.Category == Category.Document => "한 쪽마다 그림 파일이 하나씩 만들어집니다. 여러 쪽이면 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.",
@@ -162,7 +167,9 @@ public sealed class Converter
         IProgress<double>? progress, System.Runtime.CompilerServices.StrongBox<Exception?> lastError, CancellationToken ct)
     {
         // Same format: only the name can be wrong, unless the picture is resized or recompressed.
-        if (from == to && !(from.Category == Category.Image && image.CanConvert(from, to)))
+        // (a picture with a new size or without hidden data, a video with a smaller size)
+        bool rewrite = (from.Category == Category.Image && image.CanConvert(from, to)) || (from.Category == Category.Video && ffmpeg.CanConvert(from, to));
+        if (from == to && !rewrite)
         {
             bool nameRight = to.Extensions.Contains(Path.GetExtension(input).TrimStart('.').ToLowerInvariant());
             if (nameRight) return new(input, null, false, $"이미 {to.Name} 형식이라 건너뛰었습니다.");
@@ -187,6 +194,8 @@ public sealed class Converter
                 ? $"한글 문서를 {to.Name}(으)로 바꾸려면 Microsoft Word가 필요합니다. DOCX나 TXT로는 바로 바꿀 수 있습니다."
                 : from.Category == Category.Document && !HasOffice(from.Family)
                 ? $"Microsoft {FormatCatalog.FamilyName(from.Family)}가 설치되어 있어야 이 문서를 바꿀 수 있습니다."
+                : from.Category == Category.Video && to.Id == "gif"
+                ? "영상을 GIF로 바꾸려면 ffmpeg가 필요합니다. 프로그램 폴더의 ffmpeg 폴더에 ffmpeg.exe를 넣어 주세요."
                 : $"{from.Name}에서 {to.Name}(으)로는 바꿀 수 없습니다.");
 
         string folder = outputFolder ?? Path.GetDirectoryName(Path.GetFullPath(input))!;

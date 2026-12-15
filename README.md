@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/DdoddoConvert.App/Assets/app-source.png" width="112" alt="또또파일변환기 아이콘">
+  <img src="src/DdoddoConvert.App/Assets/app-source.png" width="112" alt="또또변환기 아이콘">
 </p>
 
-<h1 align="center">또또파일변환기 (DdoddoConvert)</h1>
+<h1 align="center">또또변환기 (DdoddoConvert)</h1>
 
 <p align="center">확장자를 안전하게 바꾸는 파일 변환 프로그램</p>
 
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="560" alt="또또파일변환기에 그림 4장을 넣고 바꿀 형식을 고르는 화면">
+  <img src="docs/screenshot.png" width="560" alt="또또변환기에 그림 4장을 넣고 바꿀 형식을 고르는 화면">
 </p>
 
 <p align="center"><a href="#english">English</a></p>
@@ -116,7 +116,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test -Package
 
 ## 라이선스
 
-- 또또파일변환기 코드: MIT ([LICENSE.txt](LICENSE.txt))
+- 또또변환기 코드: MIT ([LICENSE.txt](LICENSE.txt))
 - 이미지 변환: [Magick.NET](https://github.com/dlemstra/Magick.NET) (Apache 2.0), [ImageMagick](https://imagemagick.org)과 그 라이브러리
 - PDF 합치기·나누기: [PDFsharp](https://github.com/empira/PDFsharp) 6.2.4 (MIT)
 - 고지 전문은 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)에 있습니다.

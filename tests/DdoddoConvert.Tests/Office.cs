@@ -22,7 +22,7 @@ static class Office
         {
             app.Visible = false;
             dynamic doc = app.Documents.Add();
-            doc.Content.Text = "또또파일변환기 시험 문서\r두 번째 줄 English 123";
+            doc.Content.Text = "또또변환기 시험 문서\r두 번째 줄 English 123";
             doc.SaveAs2(FileName: path, FileFormat: 16);
             doc.Close(SaveChanges: 0);
         }
@@ -92,7 +92,7 @@ static class Office
         {
             dynamic pres = app.Presentations.Add(0);       // WithWindow = false
             dynamic slide = pres.Slides.Add(1, 1);         // ppLayoutTitle
-            slide.Shapes[1].TextFrame.TextRange.Text = "또또파일변환기 시험";
+            slide.Shapes[1].TextFrame.TextRange.Text = "또또변환기 시험";
             pres.SaveAs(path, 24);
             pres.Close();
         }

@@ -5,7 +5,8 @@ namespace DdoddoConvert.Core.Engines.Hangul;
 
 /// <summary>
 /// Reads the text, tables and pictures of an HWP 5 document (한글 2002 and later, ".hwp").
-/// Layout (fonts, sizes, positions of floating objects) is not kept.
+/// Character and paragraph formatting (fonts, sizes, bold/italic/underline, colours, alignment, indents,
+/// line spacing), cell shading and the page setup are kept; positions of floating objects are not.
 /// Format: 한글문서파일형식 5.0 (Hancom, published for anyone to implement).
 /// </summary>
 internal static class HwpReader
@@ -14,7 +15,8 @@ internal static class HwpReader
     const int TagBinData = Begin + 2;
     const int TagParaHeader = Begin + 50, TagParaText = Begin + 51, TagCharShape = Begin + 52, TagCtrlHeader = Begin + 55,
         TagListHeader = Begin + 56, TagShapeComponent = Begin + 60, TagTable = Begin + 61, TagPicture = Begin + 69, TagEquation = Begin + 72;
-    const int TagDocCharShape = Begin + 5, TagDocParaShape = Begin + 9;
+    const int TagDocMappings = Begin + 1, TagDocFaceName = Begin + 3, TagDocBorderFill = Begin + 4, TagDocCharShape = Begin + 5,
+        TagDocParaShape = Begin + 9, TagPageDef = Begin + 73;
 
     sealed class Rec
     {
@@ -42,6 +44,7 @@ internal static class HwpReader
         var docInfo = Records(Unpack(cfb.Read("DocInfo"), compressed));
         var ctx = new Ctx(cfb, compressed);
         int binIndex = 0;
+        var pendingCharShapes = new List<byte[]>();
         foreach (var r in docInfo)
         {
             if (r.Tag == TagBinData && r.Data.Length >= 2)
@@ -55,15 +58,14 @@ internal static class HwpReader
                     ctx.BinData[binIndex] = (id, ext);
                 }
             }
-            else if (r.Tag == TagDocCharShape)
-            {
-                // 7 font ids (14) + ratios, spacing, sizes, offsets (4 x 7) + base size (4), then the properties (bit 1 = bold).
-                int n = ctx.CharShapeCount++;
-                if (r.Data.Length >= 50 && (BitConverter.ToUInt32(r.Data, 46) & 2) != 0) ctx.BoldShapes.Add(n);
-            }
-            else if (r.Tag == TagDocParaShape && r.Data.Length >= 4)
-                ctx.ParaAlign.Add(((BitConverter.ToUInt32(r.Data, 0) >> 2) & 7) switch { 3 => "center", 2 => "right", 0 => "both", _ => "" });
+            else if (r.Tag == TagDocMappings) HangulStyleMapper.ReadMappings(r.Data, ctx.Fonts);
+            else if (r.Tag == TagDocFaceName) ctx.Fonts.Faces.Add(HangulStyleMapper.ReadFaceName(r.Data));
+            else if (r.Tag == TagDocBorderFill) ctx.FillColors.Add(HangulStyleMapper.ReadBorderFillColor(r.Data));
+            else if (r.Tag == TagDocCharShape) pendingCharShapes.Add(r.Data);
+            else if (r.Tag == TagDocParaShape) ctx.ParaStyles.Add(HangulStyleMapper.ReadParaShape(r.Data));
         }
+        // Face names come before the shapes in DocInfo, but the table is complete only here.
+        foreach (var d in pendingCharShapes) ctx.CharStyles.Add(HangulStyleMapper.ReadCharShape(d, ctx.Fonts));
 
         var doc = new HangulDoc();
         for (int s = 0; ; s++)
@@ -73,6 +75,7 @@ internal static class HwpReader
             var tree = Tree(Records(Unpack(section, compressed)));
             ReadParagraphs(tree, 0, tree.Count, doc.Blocks, ctx);
         }
+        doc.Page = ctx.Page;
         return doc;
     }
 
@@ -81,9 +84,11 @@ internal static class HwpReader
         public readonly Cfb Cfb = cfb;
         public readonly bool Compressed = compressed;
         public readonly Dictionary<int, (int Id, string Ext)> BinData = [];
-        public readonly HashSet<int> BoldShapes = [];
-        public readonly List<string> ParaAlign = [];
-        public int CharShapeCount;
+        public readonly HangulStyleMapper.FontTable Fonts = new();
+        public readonly List<CharStyle> CharStyles = [];
+        public readonly List<ParaStyle> ParaStyles = [];
+        public readonly List<string> FillColors = [];
+        public PageSetup? Page;
     }
 
     static byte[] Unpack(byte[]? data, bool compressed)
@@ -149,28 +154,47 @@ internal static class HwpReader
         var controls = para.Children.Where(c => c.Tag == TagCtrlHeader).ToList();
         int nextControl = 0;
 
-        bool bold = false;
-        var shapes = para.Children.FirstOrDefault(c => c.Tag == TagCharShape);
-        if (shapes is { Data.Length: >= 8 })
-        {
-            // Bold when the shape covering the start of the paragraph is bold.
-            int id = (int)BitConverter.ToUInt32(shapes.Data, 4);
-            bold = ctx.BoldShapes.Contains(id);
-        }
-        string align = "";
+        var style = ParaStyle.Default;
         if (para.Data.Length >= 10)
         {
             int ps = BitConverter.ToUInt16(para.Data, 8);
-            if (ps < ctx.ParaAlign.Count) align = ctx.ParaAlign[ps];
+            if (ps < ctx.ParaStyles.Count) style = ctx.ParaStyles[ps];
         }
 
+        // (position in the paragraph text in code units, character shape) pairs, in order.
+        var marks = new List<(uint Pos, int Id)>();
+        var shapes = para.Children.FirstOrDefault(c => c.Tag == TagCharShape);
+        if (shapes is not null)
+            for (int k = 0; k + 8 <= shapes.Data.Length; k += 8)
+                marks.Add((BitConverter.ToUInt32(shapes.Data, k), (int)BitConverter.ToUInt32(shapes.Data, k + 4)));
+        marks.Sort((a, b) => a.Pos.CompareTo(b.Pos));
+        CharStyle StyleOf(int id) => id >= 0 && id < ctx.CharStyles.Count ? ctx.CharStyles[id] : CharStyle.Default;
+
+        var runs = new List<TextRun>();
         var sb = new StringBuilder();
-        void Flush(bool always)
+        int mark = 0;
+        var current = marks.Count > 0 ? StyleOf(marks[0].Id) : CharStyle.Default;
+        void CloseRun()
         {
-            var text = sb.ToString().TrimEnd('\n');
-            if (always || text.Trim().Length > 0) output.Add(new Para(text, bold, align));
+            if (sb.Length > 0) runs.Add(new TextRun(sb.ToString(), current));
             sb.Clear();
         }
+        // Text at code unit "unit": a new run starts where the character shape changes.
+        void Add(string text, int unit)
+        {
+            while (mark + 1 < marks.Count && marks[mark + 1].Pos <= (uint)unit) mark++;
+            var st = marks.Count > 0 ? StyleOf(marks[mark].Id) : CharStyle.Default;
+            if (st != current) { CloseRun(); current = st; }
+            sb.Append(text);
+        }
+        void Flush(bool always)
+        {
+            CloseRun();
+            var para2 = Para.Make(runs, style);
+            if (always || para2.Text.Trim().Length > 0) output.Add(para2);
+            runs.Clear();
+        }
+        bool HasText() => sb.Length > 0 || runs.Count > 0;
 
         bool hadObject = false;
         if (textRec is not null)
@@ -178,16 +202,17 @@ internal static class HwpReader
             var d = textRec.Data;
             for (int p = 0; p + 1 < d.Length; )
             {
+                int unit = p / 2;   // ordinary characters are one code unit, inline and extended controls eight
                 char ch = (char)BitConverter.ToUInt16(d, p);
-                if (ch >= 32) { sb.Append(ch); p += 2; continue; }
+                if (ch >= 32) { Add(ch.ToString(), unit); p += 2; continue; }
                 switch (ch)
                 {
-                    case '\n': sb.Append('\n'); p += 2; break;      // line break
+                    case '\n': Add("\n", unit); p += 2; break;      // line break
                     case '\r': p += 2; break;                        // end of paragraph
-                    case (char)24: sb.Append('-'); p += 2; break;    // hyphen
-                    case (char)30 or (char)31: sb.Append(' '); p += 2; break;   // non-breaking / fixed-width space
+                    case (char)24: Add("-", unit); p += 2; break;    // hyphen
+                    case (char)30 or (char)31: Add(" ", unit); p += 2; break;   // non-breaking / fixed-width space
                     case (char)0 or (char)25 or (char)26 or (char)27 or (char)28 or (char)29: p += 2; break;
-                    case '\t': sb.Append('\t'); p += 16; break;      // inline control, 8 code units
+                    case '\t': Add("\t", unit); p += 16; break;      // inline control, 8 code units
                     case (char)4 or (char)5 or (char)6 or (char)7 or (char)8 or (char)19 or (char)20: p += 16; break;
                     default:
                         // Extended control (table, picture, text box, footnote, ...): one CTRL_HEADER each, in order.
@@ -195,15 +220,15 @@ internal static class HwpReader
                         if (nextControl < controls.Count)
                         {
                             var ctrl = controls[nextControl++];
-                            if (sb.Length > 0) Flush(false);
+                            if (HasText()) Flush(false);
                             if (ReadControl(ctrl, output, ctx)) hadObject = true;
                         }
                         break;
                 }
             }
         }
-        if (sb.Length > 0 || (!hadObject && textRec is not null)) Flush(!hadObject);
-        else if (textRec is null && !hadObject) output.Add(new Para("", bold, align));
+        if (HasText() || (!hadObject && textRec is not null)) Flush(!hadObject);
+        else if (textRec is null && !hadObject) output.Add(Para.Make([], style));
         // Controls without a marker in the text (should not happen) are still read.
         while (nextControl < controls.Count) ReadControl(controls[nextControl++], output, ctx);
     }
@@ -237,8 +262,14 @@ internal static class HwpReader
                 // Footnotes and endnotes: their text after the paragraph, marked.
                 var notes = new List<Block>();
                 ReadLists(ctrl.Children, notes, ctx);
-                foreach (var n in notes) output.Add(n is Para p ? p with { Text = "※ " + p.Text } : n);
+                foreach (var n in notes) output.Add(n is Para p ? p.Prefixed("※ ") : n);
                 return notes.Count > 0;
+            }
+            case "secd":
+            {
+                var def = ctrl.Children.FirstOrDefault(c => c.Tag == TagPageDef);
+                if (def is not null && ctx.Page is null) ctx.Page = HangulStyleMapper.ReadPageDef(def.Data);
+                return false;
             }
             case "eqed":
             {
@@ -307,7 +338,14 @@ internal static class HwpReader
             var blocks = new List<Block>();
             ReadParagraphs(kids, i + 1, end, blocks, ctx);
             ReadParagraphs(kids[i].Children, 0, kids[i].Children.Count, blocks, ctx);
-            cells.Add(new Cell(row, col, rowSpan, colSpan, width, blocks));
+            string bg = "", valign = "";
+            if (d.Length >= 34)
+            {
+                int fill = BitConverter.ToUInt16(d, 32) - 1;   // 1-based; 0 = none
+                if (fill >= 0 && fill < ctx.FillColors.Count) bg = ctx.FillColors[fill];
+            }
+            if (d.Length >= 6) valign = ((BitConverter.ToUInt32(d, 2) >> 5) & 3) switch { 1 => "center", 2 => "bottom", _ => "" };
+            cells.Add(new Cell(row, col, rowSpan, colSpan, width, blocks, bg, valign));
         }
         if (cells.Count == 0) return false;
         output.Add(new Table(cells));

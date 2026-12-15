@@ -1,4 +1,4 @@
-; 또또파일변환기 설치 파일 (Inno Setup 6)
+; 또또변환기 설치 파일 (Inno Setup 6)
 ; build.ps1 -Package 가 /DAppVersion(1.0.0-beta.1), /DFileVersion(1.0.0), /DSourceDir, /DOutputDir 를 넘겨서 만든다.
 ;
 ; - 사용자별 설치(%LOCALAPPDATA%\Programs\DdoddoConvert): 관리자 권한 창 없이 설치·업데이트된다.
@@ -18,7 +18,7 @@
   #define OutputDir "."
 #endif
 
-#define AppName "또또파일변환기"
+#define AppName "또또변환기"
 #define AppExe "DdoddoConvert.exe"
 
 [Setup]
@@ -64,13 +64,20 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignorevers
 [InstallDelete]
 ; Files of the previous version that this one no longer ships are left otherwise; the app folder is ours.
 Type: filesandordirs; Name: "{app}\*.dll"
+; Up to 1.0.1 the program was called 또또파일변환기: remove its shortcuts so they are not left beside the new ones.
+Type: files; Name: "{autoprograms}\또또파일변환기.lnk"
+Type: files; Name: "{autodesktop}\또또파일변환기.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
+[Registry]
+; The right-click menu entry the program writes itself (정보 창 > 탐색기): removed with the program. Not created here.
+Root: HKCU; Subkey: "Software\Classes\*\shell\DdoddoConvert"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "또또파일변환기 실행"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "또또변환기 실행"; Flags: nowait postinstall skipifsilent
 ; Started by the app's auto update ("/SILENT /UPDATE"): reopen it when done.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsAppUpdate
 

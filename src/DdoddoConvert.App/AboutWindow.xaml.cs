@@ -34,6 +34,7 @@ public partial class AboutWindow : Window
         SponsorsButton.Visibility = SupportLinks.GitHubSponsors is null ? Visibility.Collapsed : Visibility.Visible;
         SupportBox.Visibility = SupportLinks.Any ? Visibility.Visible : Visibility.Collapsed;
         SupportButtons.Columns = SupportLinks.KakaoPay is not null && SupportLinks.GitHubSponsors is not null ? 2 : 1;
+        ShowShellMenuState();
     }
 
     /// <param name="focusSupport">Opened from [♥ 후원]: put the keyboard focus on the donation buttons.</param>
@@ -71,7 +72,7 @@ public partial class AboutWindow : Window
         var body = "어떤 파일을 어떤 형식으로 바꾸려 했는지 적어 주세요.\n\n";
         if (ErrorLog.FilePath is { } log && File.Exists(log))
             body += $"오류 기록 파일을 첨부해 주시면 원인을 찾는 데 도움이 됩니다. (파일 이름이 들어 있으니 확인 후 보내 주세요)\n{log}\n";
-        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString($"[또또파일변환기 {AppVersion.Current}] 문제 신고")}&body={Uri.EscapeDataString(body)}");
+        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString($"[또또변환기 {AppVersion.Current}] 문제 신고")}&body={Uri.EscapeDataString(body)}");
     }
 
     void Log_Click(object sender, RoutedEventArgs e)
@@ -79,28 +80,79 @@ public partial class AboutWindow : Window
         if (ErrorLog.FilePath is { } log && File.Exists(log))
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{log}\"") { UseShellExecute = true });
         else
-            MessageBox.Show(this, "아직 기록된 오류가 없습니다.", "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "아직 기록된 오류가 없습니다.", "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    System.Windows.Threading.DispatcherTimer? shareTimer;
+    // ---------- Explorer right-click menu ----------
+
+    bool loadingShellMenu;
+
+    void ShowShellMenuState()
+    {
+        loadingShellMenu = true;
+        try { ShellMenuBox.IsChecked = ShellMenu.IsRegistered(); }
+        finally { loadingShellMenu = false; }
+    }
+
+    void ShellMenu_Changed(object sender, RoutedEventArgs e)
+    {
+        if (loadingShellMenu) return;
+        try
+        {
+            if (ShellMenuBox.IsChecked == true)
+            {
+                var exe = Environment.ProcessPath;
+                if (exe is null) throw new InvalidOperationException();
+                ShellMenu.Register(exe);
+            }
+            else ShellMenu.Unregister();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or IOException)
+        {
+            ErrorLog.Write("탐색기 메뉴 설정", ex);
+            MessageBox.Show(this, "탐색기 메뉴를 바꾸지 못했습니다.", "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowShellMenuState();
+        }
+    }
+
+    // ---------- share: copy the link, tell it in a floating pill ----------
+
+    System.Windows.Media.Animation.Storyboard? toastStory;
 
     /// <summary>Copies the download page of the newest release, with a short confirmation.</summary>
-    void Share_Click(object sender, RoutedEventArgs e)
-    {
-        bool ok = TryCopy(UpdateService.ShareUrl);
-        ShareStatus.Text = ok ? "링크를 복사했어요" : "복사하지 못했어요";
-        ShareStatus.Visibility = Visibility.Visible;
-        shareTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
-        shareTimer.Stop();
-        shareTimer.Tick -= HideShareStatus;
-        shareTimer.Tick += HideShareStatus;
-        shareTimer.Start();
-    }
+    void Share_Click(object sender, RoutedEventArgs e) => ShowShareToast(TryCopy(UpdateService.ShareUrl));
 
-    void HideShareStatus(object? sender, EventArgs e)
+    /// <summary>Fades in (150 ms), stays 2 seconds, fades out (250 ms). A new click starts it over.</summary>
+    void ShowShareToast(bool ok)
     {
-        shareTimer?.Stop();
-        ShareStatus.Visibility = Visibility.Collapsed;
+        toastStory?.Stop(ShareToast);
+        ShareToast.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEB, ok ? (byte)0x1F : (byte)0x9A, ok ? (byte)0x23 : (byte)0x1B, ok ? (byte)0x28 : (byte)0x24));
+        ShareToastIcon.Text = ok ? "✓" : "✕";
+        ShareToastIcon.Foreground = ok ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80)) : System.Windows.Media.Brushes.White;
+        ShareToastText.Text = ok ? "링크를 복사했어요" : "복사하지 못했어요";
+        ShareToast.Visibility = Visibility.Visible;
+
+        static System.Windows.Media.Animation.LinearDoubleKeyFrame Key(double value, double ms) => new(value, TimeSpan.FromMilliseconds(ms));
+        var story = new System.Windows.Media.Animation.Storyboard();
+        var fade = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames();
+        fade.KeyFrames.Add(Key(0, 0));
+        fade.KeyFrames.Add(Key(1, 150));
+        fade.KeyFrames.Add(Key(1, 2150));
+        fade.KeyFrames.Add(Key(0, 2400));
+        System.Windows.Media.Animation.Storyboard.SetTarget(fade, ShareToast);
+        System.Windows.Media.Animation.Storyboard.SetTargetProperty(fade, new PropertyPath(OpacityProperty));
+        var slide = new System.Windows.Media.Animation.DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(150));
+        System.Windows.Media.Animation.Storyboard.SetTarget(slide, ShareToast);
+        System.Windows.Media.Animation.Storyboard.SetTargetProperty(slide, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.Y)"));
+        story.Children.Add(fade);
+        story.Children.Add(slide);
+        story.Completed += (_, _) =>
+        {
+            if (toastStory != story) return;   // replaced by a newer one
+            ShareToast.Visibility = Visibility.Collapsed;
+        };
+        toastStory = story;
+        story.Begin(ShareToast, true);
     }
 
     // The clipboard can be held by another program for a moment: try a few times.
@@ -122,7 +174,7 @@ public partial class AboutWindow : Window
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "링크를 열 프로그램이 없습니다.\n" + url, "또또파일변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "링크를 열 프로그램이 없습니다.\n" + url, "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

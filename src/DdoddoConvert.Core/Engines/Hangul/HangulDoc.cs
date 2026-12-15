@@ -6,14 +6,79 @@ namespace DdoddoConvert.Core.Engines.Hangul;
 
 /// <summary>What is kept from a Hangul document: paragraphs, tables and pictures, in order.</summary>
 internal abstract record Block;
-internal sealed record Para(string Text, bool Bold = false, string Align = "") : Block;
+internal sealed record CharStyle
+{
+    /// <summary>Font name for Korean text; <see cref="FontNameLatin"/> is used for Latin text when given.</summary>
+    public string FontName { get; init; } = "";
+    public string FontNameLatin { get; init; } = "";
+    public int SizeHalfPoints { get; init; } = 20;   // 20 = 10 pt
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    public bool Underline { get; init; }
+    public bool Strikeout { get; init; }
+    public bool Subscript { get; init; }
+    public bool Superscript { get; init; }
+    public string ColorHex { get; init; } = "";   // RRGGBB, empty = automatic
+    public string ShadeHex { get; init; } = "";   // RRGGBB background, empty = none
+    public static readonly CharStyle Default = new();
+}
+
+internal sealed record ParaStyle
+{
+    public string Align { get; init; } = "";      // left, center, right, both
+    public int LeftMarginTwips { get; init; }
+    public int RightMarginTwips { get; init; }
+    public int FirstLineIndentTwips { get; init; }   // negative = hanging
+    public int SpaceBeforeTwips { get; init; }
+    public int SpaceAfterTwips { get; init; }
+    public int LineSpacingPercent { get; init; }  // 0 = leave to the default
+    public static readonly ParaStyle Default = new();
+}
+
+internal sealed record TextRun(string Text, CharStyle Style);
+
+internal sealed record PageSetup(int WidthTwips, int HeightTwips, int LeftTwips, int RightTwips, int TopTwips, int BottomTwips,
+    int HeaderTwips, int FooterTwips, int GutterTwips, bool Landscape);
+
+internal sealed record Para(List<TextRun> Runs, ParaStyle Style) : Block
+{
+    public Para(string text) : this([new TextRun(text, CharStyle.Default)], ParaStyle.Default) { }
+    public Para(string text, bool bold, string align)
+        : this([new TextRun(text, bold ? new CharStyle { Bold = true } : CharStyle.Default)], new ParaStyle { Align = align }) { }
+    public string Text => string.Concat(Runs.Select(r => r.Text));
+
+    /// <summary>The same paragraph with a mark in front of its text.</summary>
+    public Para Prefixed(string prefix) =>
+        this with { Runs = [new TextRun(prefix, Runs.Count > 0 ? Runs[0].Style : CharStyle.Default), .. Runs] };
+
+    /// <summary>Joins neighbouring runs of one style, drops empty ones and trailing line breaks.</summary>
+    public static Para Make(IEnumerable<TextRun> runs, ParaStyle style)
+    {
+        var list = new List<TextRun>();
+        foreach (var r in runs)
+        {
+            if (r.Text.Length == 0) continue;
+            if (list.Count > 0 && list[^1].Style == r.Style) list[^1] = list[^1] with { Text = list[^1].Text + r.Text };
+            else list.Add(r);
+        }
+        while (list.Count > 0)
+        {
+            var t = list[^1].Text.TrimEnd('\n');
+            if (t.Length == 0) list.RemoveAt(list.Count - 1);
+            else { list[^1] = list[^1] with { Text = t }; break; }
+        }
+        return new Para(list, style);
+    }
+}
+
 internal sealed record Picture(byte[] Data, string Ext, int WidthTwips = 0, int HeightTwips = 0) : Block;
 internal sealed record Table(List<Cell> Cells) : Block;
-internal sealed record Cell(int Row, int Col, int RowSpan, int ColSpan, int WidthTwips, List<Block> Blocks);
+internal sealed record Cell(int Row, int Col, int RowSpan, int ColSpan, int WidthTwips, List<Block> Blocks, string BgColorHex = "", string VerticalAlign = "");
 
 internal sealed class HangulDoc
 {
     public List<Block> Blocks { get; } = [];
+    public PageSetup? Page { get; set; }
 
     public int PictureCount => Count(Blocks, b => b is Picture);
     public int TableCount => Count(Blocks, b => b is Table);
@@ -68,9 +133,20 @@ internal sealed class HangulDoc
         var media = new List<(string Name, byte[] Data)>();
         var body = new StringBuilder();
         int docPrId = 1;
-        WriteBlocks(body, Blocks, media, ref docPrId, TextWidthTwips);
-        body.Append("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>")
-            .Append("<w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr>");
+        var pg = Page is { } g && g.WidthTwips > 2000 && g.HeightTwips > 2000 && g.LeftTwips + g.RightTwips < g.WidthTwips - 1000
+            && g.TopTwips + g.BottomTwips < g.HeightTwips - 1000 ? g : null;
+        int textWidth = pg is null ? TextWidthTwips : pg.WidthTwips - pg.LeftTwips - pg.RightTwips - pg.GutterTwips;
+        WriteBlocks(body, Blocks, media, ref docPrId, textWidth);
+        if (pg is null)
+            body.Append("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>")
+                .Append("<w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr>");
+        else
+        {
+            int w = pg.WidthTwips, h = pg.HeightTwips;
+            if (pg.Landscape && w < h) (w, h) = (h, w);
+            body.Append($"<w:sectPr><w:pgSz w:w=\"{w}\" w:h=\"{h}\"{(pg.Landscape ? " w:orient=\"landscape\"" : "")}/>")
+                .Append($"<w:pgMar w:top=\"{pg.TopTwips}\" w:right=\"{pg.RightTwips}\" w:bottom=\"{pg.BottomTwips}\" w:left=\"{pg.LeftTwips}\" w:header=\"{pg.HeaderTwips}\" w:footer=\"{pg.FooterTwips}\" w:gutter=\"{pg.GutterTwips}\"/></w:sectPr>");
+        }
 
         using var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
@@ -138,22 +214,66 @@ internal sealed class HangulDoc
     static void WritePara(StringBuilder sb, Para p)
     {
         sb.Append("<w:p>");
-        if (p.Align is "center" or "right" or "both") sb.Append($"<w:pPr><w:jc w:val=\"{p.Align}\"/></w:pPr>");
-        var lines = p.Text.Split('\n');
-        for (int i = 0; i < lines.Length; i++)
+        var st = p.Style;
+        var ppr = new StringBuilder();
+        if (st.SpaceBeforeTwips > 0 || st.SpaceAfterTwips > 0 || st.LineSpacingPercent > 0)
         {
-            if (i > 0) sb.Append("<w:r><w:br/></w:r>");
-            var parts = lines[i].Split('\t');
-            for (int j = 0; j < parts.Length; j++)
+            ppr.Append("<w:spacing");
+            if (st.SpaceBeforeTwips > 0) ppr.Append($" w:before=\"{st.SpaceBeforeTwips}\"");
+            if (st.SpaceAfterTwips > 0) ppr.Append($" w:after=\"{st.SpaceAfterTwips}\"");
+            if (st.LineSpacingPercent > 0) ppr.Append($" w:line=\"{st.LineSpacingPercent * 240 / 100}\" w:lineRule=\"auto\"");
+            ppr.Append("/>");
+        }
+        if (st.LeftMarginTwips != 0 || st.RightMarginTwips != 0 || st.FirstLineIndentTwips != 0)
+        {
+            ppr.Append($"<w:ind w:left=\"{Math.Max(0, st.LeftMarginTwips)}\" w:right=\"{Math.Max(0, st.RightMarginTwips)}\"");
+            if (st.FirstLineIndentTwips > 0) ppr.Append($" w:firstLine=\"{st.FirstLineIndentTwips}\"");
+            else if (st.FirstLineIndentTwips < 0) ppr.Append($" w:hanging=\"{-st.FirstLineIndentTwips}\"");
+            ppr.Append("/>");
+        }
+        if (st.Align is "center" or "right" or "both") ppr.Append($"<w:jc w:val=\"{st.Align}\"/>");
+        if (ppr.Length > 0) sb.Append("<w:pPr>").Append(ppr).Append("</w:pPr>");
+
+        foreach (var run in p.Runs)
+        {
+            var rpr = RunProps(run.Style);
+            var lines = run.Text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
             {
-                if (j > 0) sb.Append("<w:r><w:tab/></w:r>");
-                if (parts[j].Length == 0) continue;
-                sb.Append("<w:r>");
-                if (p.Bold) sb.Append("<w:rPr><w:b/></w:rPr>");
-                sb.Append("<w:t xml:space=\"preserve\">").Append(Xml(parts[j])).Append("</w:t></w:r>");
+                if (i > 0) sb.Append("<w:r>").Append(rpr).Append("<w:br/></w:r>");
+                var parts = lines[i].Split('\t');
+                for (int j = 0; j < parts.Length; j++)
+                {
+                    if (j > 0) sb.Append("<w:r>").Append(rpr).Append("<w:tab/></w:r>");
+                    if (parts[j].Length == 0) continue;
+                    sb.Append("<w:r>").Append(rpr);
+                    sb.Append("<w:t xml:space=\"preserve\">").Append(Xml(parts[j])).Append("</w:t></w:r>");
+                }
             }
         }
         sb.Append("</w:p>");
+    }
+
+    /// <summary>The run properties, in the order the WordprocessingML schema asks for.</summary>
+    static string RunProps(CharStyle c)
+    {
+        var sb = new StringBuilder();
+        if (c.FontName.Length > 0 || c.FontNameLatin.Length > 0)
+        {
+            var ea = Xml(c.FontName.Length > 0 ? c.FontName : c.FontNameLatin);
+            var la = Xml(c.FontNameLatin.Length > 0 ? c.FontNameLatin : c.FontName);
+            sb.Append($"<w:rFonts w:ascii=\"{la}\" w:hAnsi=\"{la}\" w:eastAsia=\"{ea}\" w:cs=\"{la}\"/>");
+        }
+        if (c.Bold) sb.Append("<w:b/>");
+        if (c.Italic) sb.Append("<w:i/>");
+        if (c.Strikeout) sb.Append("<w:strike/>");
+        if (c.ColorHex.Length == 6) sb.Append($"<w:color w:val=\"{c.ColorHex}\"/>");
+        if (c.SizeHalfPoints > 0 && c.SizeHalfPoints != 20) sb.Append($"<w:sz w:val=\"{c.SizeHalfPoints}\"/><w:szCs w:val=\"{c.SizeHalfPoints}\"/>");
+        if (c.Underline) sb.Append("<w:u w:val=\"single\"/>");
+        if (c.ShadeHex.Length == 6) sb.Append($"<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{c.ShadeHex}\"/>");
+        if (c.Superscript) sb.Append("<w:vertAlign w:val=\"superscript\"/>");
+        else if (c.Subscript) sb.Append("<w:vertAlign w:val=\"subscript\"/>");
+        return sb.Length == 0 ? "" : "<w:rPr>" + sb + "</w:rPr>";
     }
 
     static void WritePicture(StringBuilder sb, Picture pic, List<(string, byte[])> media, ref int docPrId, int widthTwips)
@@ -247,6 +367,8 @@ internal sealed class HangulDoc
                 if (span > 1) sb.Append($"<w:gridSpan w:val=\"{span}\"/>");
                 bool start = r == c.Row;
                 if (c.RowSpan > 1) sb.Append(start ? "<w:vMerge w:val=\"restart\"/>" : "<w:vMerge/>");
+                if (c.BgColorHex.Length == 6) sb.Append($"<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{c.BgColorHex}\"/>");
+                if (c.VerticalAlign is "center" or "bottom") sb.Append($"<w:vAlign w:val=\"{c.VerticalAlign}\"/>");
                 sb.Append("</w:tcPr>");
                 int before = sb.Length;
                 if (start) WriteBlocks(sb, c.Blocks, media, ref docPrId, Math.Max(600, width - 170));

@@ -100,6 +100,185 @@ static class HangulSamples
         ]);
     }
 
+    // ---------- documents with formatting ----------
+
+    /// <summary>
+    /// An HWP 5 file with styles: fonts Batang and Gungsuh (Hangul) and Arial (English), five character shapes
+    /// (plain, bold, italic + underline + red, 20 pt in the second font, yellow shade + superscript), three
+    /// paragraph shapes, a green shaded and vertically centred cell and a landscape page.
+    /// </summary>
+    public static void MakeStyledHwp(string path)
+    {
+        var header = new byte[256];
+        Encoding.ASCII.GetBytes("HWP Document File").CopyTo(header, 0);
+        BitConverter.GetBytes(0x05000300u).CopyTo(header, 32);
+
+        var docInfo = new MemoryStream();
+        Rec(docInfo, 0x11, 0, [.. U32(0), .. U32(2), .. U32(1), .. U32(0), .. U32(0), .. U32(0), .. U32(0), .. U32(0)]);
+        foreach (var face in new[] { "Batang", "Gungsuh", "Arial" })
+            Rec(docInfo, 0x13, 0, [0, .. U16(face.Length), .. Encoding.Unicode.GetBytes(face)]);
+        var fill = new byte[48];
+        BitConverter.GetBytes(1u).CopyTo(fill, 32);
+        BitConverter.GetBytes(0x0000FF00u).CopyTo(fill, 36);   // green (COLORREF 0x00BBGGRR)
+        Rec(docInfo, 0x14, 0, fill);
+        Rec(docInfo, 0x15, 0, CharShape(0, 1000, 0, 0));
+        Rec(docInfo, 0x15, 0, CharShape(0, 1000, 2, 0));                                // bold
+        Rec(docInfo, 0x15, 0, CharShape(0, 1000, 1 | (1u << 2), 0x000000FFu));          // italic, underline, red
+        Rec(docInfo, 0x15, 0, CharShape(1, 2000, 0, 0));                                // 20 pt, second font
+        Rec(docInfo, 0x15, 0, CharShape(0, 1000, 1u << 15, 0, 0x0000FFFFu));            // superscript, yellow shade
+        Rec(docInfo, 0x19, 0, ParaShape(1, 0, 0, 0, 0, 0, 0));
+        Rec(docInfo, 0x19, 0, ParaShape(3, 0, 0, 0, 0, 0, 0));                          // centred
+        Rec(docInfo, 0x19, 0, ParaShape(2, 20000, 4000, -2000, 10000, 6000, 160));     // right, indents, spacing
+
+        var body = new MemoryStream();
+        // Paragraph with the section definition (landscape A4) and centred text in five styles.
+        Rec(body, 0x42, 0, ParaHeader(1));
+        Rec(body, 0x43, 1, [.. SecdText(), .. Encoding.Unicode.GetBytes("AAAA BBBB CCCC DDDD EEEE\r")]);
+        Rec(body, 0x44, 1, [.. Pair(0, 0), .. Pair(5 + 8, 1), .. Pair(10 + 8, 2), .. Pair(15 + 8, 3), .. Pair(20 + 8, 4)]);
+        var secd = new byte[40];
+        CtrlId("secd").CopyTo(secd, 0);
+        Rec(body, 0x47, 1, secd);
+        var page = new byte[40];
+        BitConverter.GetBytes(59528u).CopyTo(page, 0);
+        BitConverter.GetBytes(84188u).CopyTo(page, 4);
+        BitConverter.GetBytes(8504u).CopyTo(page, 8);
+        BitConverter.GetBytes(8504u).CopyTo(page, 12);
+        BitConverter.GetBytes(5668u).CopyTo(page, 16);
+        BitConverter.GetBytes(4252u).CopyTo(page, 20);
+        BitConverter.GetBytes(4252u).CopyTo(page, 24);
+        BitConverter.GetBytes(4252u).CopyTo(page, 28);
+        BitConverter.GetBytes(1u).CopyTo(page, 36);   // landscape
+        Rec(body, 0x59, 2, page);
+        // "AB", a tab (8 code units), "CD" in the italic shape from unit 10.
+        Rec(body, 0x42, 0, ParaHeader(2));
+        var text2 = new List<byte>();
+        text2.AddRange(Encoding.Unicode.GetBytes("AB"));
+        text2.AddRange(U16(9));
+        for (int i = 0; i < 7; i++) text2.AddRange(U16(0));
+        text2.AddRange(Encoding.Unicode.GetBytes("CD\r"));
+        Rec(body, 0x43, 1, text2.ToArray());
+        Rec(body, 0x44, 1, [.. Pair(0, 0), .. Pair(10, 2)]);
+        // Table with one cell: green fill, centred vertically.
+        Rec(body, 0x42, 0, ParaHeader(0));
+        Rec(body, 0x43, 1, ControlText());
+        Rec(body, 0x47, 1, CtrlId("tbl "));
+        Rec(body, 0x4D, 2, [.. U32(0), .. U16(1), .. U16(1)]);
+        var cell = new byte[34];
+        BitConverter.GetBytes((short)1).CopyTo(cell, 0);
+        BitConverter.GetBytes(1u << 5).CopyTo(cell, 2);
+        BitConverter.GetBytes((ushort)1).CopyTo(cell, 12);
+        BitConverter.GetBytes((ushort)1).CopyTo(cell, 14);
+        BitConverter.GetBytes(40000u).CopyTo(cell, 16);
+        BitConverter.GetBytes((ushort)1).CopyTo(cell, 32);
+        Rec(body, 0x48, 2, cell);
+        Paragraph(body, 2, "Cell\r");
+
+        Cfb.Write(path,
+        [
+            ("FileHeader", header),
+            ("DocInfo", docInfo.ToArray()),
+            ("BodyText/Section0", body.ToArray()),
+        ]);
+    }
+
+    static byte[] CharShape(int hangulFont, int baseSize, uint attrs, uint color, uint shade = 0xFFFFFFFF)
+    {
+        var d = new byte[72];
+        BitConverter.GetBytes((ushort)hangulFont).CopyTo(d, 0);
+        BitConverter.GetBytes((ushort)0).CopyTo(d, 2);
+        for (int i = 14; i < 42; i++) d[i] = i is >= 28 and < 35 ? (byte)100 : (byte)100;
+        BitConverter.GetBytes(baseSize).CopyTo(d, 42);
+        BitConverter.GetBytes(attrs).CopyTo(d, 46);
+        BitConverter.GetBytes(color).CopyTo(d, 52);
+        BitConverter.GetBytes(0u).CopyTo(d, 56);
+        BitConverter.GetBytes(shade).CopyTo(d, 60);
+        return d;
+    }
+
+    static byte[] ParaShape(int align, int left, int right, int indent, int before, int after, int linePercent)
+    {
+        var d = new byte[54];
+        BitConverter.GetBytes((uint)(align << 2)).CopyTo(d, 0);
+        BitConverter.GetBytes(left).CopyTo(d, 4);
+        BitConverter.GetBytes(right).CopyTo(d, 8);
+        BitConverter.GetBytes(indent).CopyTo(d, 12);
+        BitConverter.GetBytes(before).CopyTo(d, 16);
+        BitConverter.GetBytes(after).CopyTo(d, 20);
+        BitConverter.GetBytes(linePercent).CopyTo(d, 24);
+        return d;
+    }
+
+    static byte[] ParaHeader(int paraShape)
+    {
+        var d = new byte[22];
+        BitConverter.GetBytes((ushort)paraShape).CopyTo(d, 8);
+        return d;
+    }
+
+    static byte[] Pair(int pos, int id) => [.. U32((uint)pos), .. U32((uint)id)];
+
+    /// <summary>Control code 2 (section definition, 8 code units).</summary>
+    static byte[] SecdText() => new ushort[] { 2, 0, 0, 0, 0, 0, 0, 2 }.SelectMany(u => BitConverter.GetBytes(u)).ToArray();
+
+    /// <summary>
+    /// An HWPX file with styles in Contents/header.xml: the same shapes as <see cref="MakeStyledHwp"/>, referenced
+    /// by paraPrIDRef and charPrIDRef.
+    /// </summary>
+    public static void MakeStyledHwpx(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Create);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+        Put(zip, "mimetype", "application/hwp+zip", CompressionLevel.NoCompression);
+        Put(zip, "Contents/content.hpf", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf/"><opf:manifest>
+            <opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>
+            <opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>
+            </opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/><opf:itemref idref="section0" linear="yes"/></opf:spine></opf:package>
+            """);
+        Put(zip, "Contents/header.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <hh:head xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"><hh:refList>
+            <hh:fontfaces>
+              <hh:fontface lang="HANGUL"><hh:font id="0" face="Batang"/><hh:font id="1" face="Gungsuh"/></hh:fontface>
+              <hh:fontface lang="LATIN"><hh:font id="0" face="Arial"/></hh:fontface>
+            </hh:fontfaces>
+            <hh:borderFills><hh:borderFill id="1"><hc:fillBrush><hc:winBrush faceColor="#00FF00" hatchColor="#000000" alpha="0"/></hc:fillBrush></hh:borderFill></hh:borderFills>
+            <hh:charProperties>
+              <hh:charPr id="0" height="1000" textColor="#000000" shadeColor="none"><hh:fontRef hangul="0" latin="0"/></hh:charPr>
+              <hh:charPr id="1" height="1000" textColor="#000000" shadeColor="none"><hh:fontRef hangul="0" latin="0"/><hh:bold/></hh:charPr>
+              <hh:charPr id="2" height="1000" textColor="#FF0000" shadeColor="none"><hh:fontRef hangul="0" latin="0"/><hh:italic/><hh:underline type="BOTTOM" shape="SOLID" color="#000000"/><hh:strikeout shape="NONE"/></hh:charPr>
+              <hh:charPr id="3" height="2000" textColor="#000000" shadeColor="none"><hh:fontRef hangul="1" latin="0"/></hh:charPr>
+              <hh:charPr id="4" height="1000" textColor="#000000" shadeColor="#FFFF00"><hh:fontRef hangul="0" latin="0"/><hh:supscript/><hh:strikeout shape="SOLID"/></hh:charPr>
+            </hh:charProperties>
+            <hh:paraProperties>
+              <hh:paraPr id="0"><hh:align horizontal="JUSTIFY"/></hh:paraPr>
+              <hh:paraPr id="1"><hh:align horizontal="CENTER"/></hh:paraPr>
+              <hh:paraPr id="2"><hh:align horizontal="RIGHT"/>
+                <hh:margin><hc:intent value="-1000" unit="HWPUNIT"/><hc:left value="10000" unit="HWPUNIT"/><hc:right value="2000" unit="HWPUNIT"/><hc:prev value="5000" unit="HWPUNIT"/><hc:next value="3000" unit="HWPUNIT"/></hh:margin>
+                <hh:lineSpacing type="PERCENT" value="160" unit="HWPUNIT"/></hh:paraPr>
+            </hh:paraProperties>
+            </hh:refList></hh:head>
+            """);
+        Put(zip, "Contents/section0.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+            <hp:p paraPrIDRef="1">
+              <hp:run charPrIDRef="0"><hp:secPr><hp:pagePr landscape="WIDELY" width="84188" height="59528"><hp:margin left="8504" right="8504" top="5668" bottom="4252" header="4252" footer="4252" gutter="0"/></hp:pagePr></hp:secPr><hp:t>AAAA </hp:t></hp:run>
+              <hp:run charPrIDRef="1"><hp:t>BBBB </hp:t></hp:run>
+              <hp:run charPrIDRef="2"><hp:t>CCCC </hp:t></hp:run>
+              <hp:run charPrIDRef="3"><hp:t>DDDD </hp:t></hp:run>
+              <hp:run charPrIDRef="4"><hp:t>EEEE</hp:t></hp:run>
+            </hp:p>
+            <hp:p paraPrIDRef="2"><hp:run charPrIDRef="0"><hp:t>AB</hp:t></hp:run><hp:run charPrIDRef="2"><hp:t>CD</hp:t></hp:run></hp:p>
+            <hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:tbl rowCnt="1" colCnt="1">
+              <hp:tr><hp:tc borderFillIDRef="1"><hp:subList vertAlign="CENTER"><hp:p paraPrIDRef="0"><hp:run charPrIDRef="0"><hp:t>Cell</hp:t></hp:run></hp:p></hp:subList>
+                <hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="40000" height="2000"/></hp:tc></hp:tr>
+            </hp:tbl></hp:run></hp:p>
+            </hs:sec>
+            """);
+    }
+
     static void Cell(Stream s, int col, int row, int colSpan, int width, string text)
     {
         var d = new byte[34];
