@@ -35,6 +35,8 @@ public sealed class ImageEngine : IEngine
         {
             var options = Options;   // the same for the whole file even if changed meanwhile
             ct.ThrowIfCancellationRequested();
+            if (options.RemoveBackground && !KeepsAlpha(to))
+                throw new ConversionException($"배경을 지우려면 투명을 지원하는 형식(PNG, WEBP, GIF, TIFF 등)으로 바꿔야 합니다. {to.Name}은(는) 투명을 담지 못합니다.");
             var read = new MagickReadSettings { Format = ToMagick(from) };
             using var frames = new MagickImageCollection();
             try { frames.Read(input, read); }
@@ -43,7 +45,8 @@ public sealed class ImageEngine : IEngine
             progress?.Report(0.3);
             ct.ThrowIfCancellationRequested();
 
-            if (frames.Count > 1 && KeepsAnimation(to) && from.Id is "gif" or "webp")
+            // With the background removed only the first frame is kept: the mask is made for one picture at a time.
+            if (frames.Count > 1 && KeepsAnimation(to) && from.Id is "gif" or "webp" && !options.RemoveBackground)
             {
                 frames.Coalesce();
                 if (options.MaxSide is int max)
@@ -60,6 +63,13 @@ public sealed class ImageEngine : IEngine
                 img.AutoOrient();   // the rotation is applied to the pixels first, so removing the Exif orientation changes nothing
                 if (options.StripMetadata) StripInfo(img);
                 if (options.MaxSide is int max) Shrink(img, max);
+                if (options.RemoveBackground)
+                {
+                    if (img.ColorSpace == ColorSpace.CMYK) img.TransformColorSpace(ColorProfiles.SRGB);
+                    progress?.Report(0.4);
+                    BackgroundRemover.Remove(img, ct);
+                    ct.ThrowIfCancellationRequested();
+                }
                 Prepare(img, to, options);
                 if (to.Id == "ico") WriteIcon(img, output);
                 else img.Write(output, ToMagick(to));

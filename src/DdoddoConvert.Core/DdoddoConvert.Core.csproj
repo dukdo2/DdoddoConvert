@@ -7,6 +7,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.1" />
+    <!-- MIT. Runs the background removal model (downloaded on first use, not shipped). -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
     <!-- 6.2.4 is the last MIT version; 6.5 and later are AGPL or paid. Do not update. -->
     <PackageReference Include="PDFsharp" Version="[6.2.4]" />
     <!-- Brought in by PDFsharp as 8.0.1, which has known security issues: use a fixed version. -->

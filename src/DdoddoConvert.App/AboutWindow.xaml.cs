@@ -25,6 +25,7 @@ public partial class AboutWindow : Window
     AboutWindow(Func<Task<string>>? check)
     {
         InitializeComponent();
+        ThemeManager.Attach(this);
         this.check = check;
         VersionText.Text = $"버전 {AppVersion.Current.Display} · 확장자를 안전하게 바꾸는 파일 변환 프로그램";
         UpdateNote.Text = UpdateService.IsInstalledCopy
@@ -126,9 +127,12 @@ public partial class AboutWindow : Window
     void ShowShareToast(bool ok)
     {
         toastStory?.Stop(ShareToast);
-        ShareToast.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEB, ok ? (byte)0x1F : (byte)0x9A, ok ? (byte)0x23 : (byte)0x1B, ok ? (byte)0x28 : (byte)0x24));
+        var (back, edge, text, icon) = ShareToastColors(ok, ThemeManager.IsDark);
+        ShareToast.Background = new System.Windows.Media.SolidColorBrush(back);
+        ShareToast.BorderBrush = new System.Windows.Media.SolidColorBrush(edge);
+        ShareToastText.Foreground = new System.Windows.Media.SolidColorBrush(text);
         ShareToastIcon.Text = ok ? "✓" : "✕";
-        ShareToastIcon.Foreground = ok ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80)) : System.Windows.Media.Brushes.White;
+        ShareToastIcon.Foreground = new System.Windows.Media.SolidColorBrush(icon);
         ShareToastText.Text = ok ? "링크를 복사했어요" : "복사하지 못했어요";
         ShareToast.Visibility = Visibility.Visible;
 
@@ -153,6 +157,22 @@ public partial class AboutWindow : Window
         };
         toastStory = story;
         story.Begin(ShareToast, true);
+    }
+
+    /// <summary>
+    /// Pill, border, text and mark colours. Light window: the dark pill (#EB1F2328 / #EB9A1B24) with white text.
+    /// Dark window: the pill would melt into the window, so it turns light (#EBE6EDF3 / #EBFFE1E3) with dark text.
+    /// </summary>
+    internal static (System.Windows.Media.Color Back, System.Windows.Media.Color Edge, System.Windows.Media.Color Text, System.Windows.Media.Color Icon) ShareToastColors(bool ok, bool darkWindow)
+    {
+        static System.Windows.Media.Color C(byte a, byte r, byte g, byte b) => System.Windows.Media.Color.FromArgb(a, r, g, b);
+        if (!darkWindow)
+            return ok
+                ? (C(0xEB, 0x1F, 0x23, 0x28), C(0x33, 0xFF, 0xFF, 0xFF), C(0xFF, 0xFF, 0xFF, 0xFF), C(0xFF, 0x4A, 0xDE, 0x80))
+                : (C(0xEB, 0x9A, 0x1B, 0x24), C(0x33, 0xFF, 0xFF, 0xFF), C(0xFF, 0xFF, 0xFF, 0xFF), C(0xFF, 0xFF, 0xFF, 0xFF));
+        return ok
+            ? (C(0xEB, 0xE6, 0xED, 0xF3), C(0x55, 0xFF, 0xFF, 0xFF), C(0xFF, 0x1F, 0x23, 0x28), C(0xFF, 0x1A, 0x7F, 0x37))
+            : (C(0xEB, 0xFF, 0xE1, 0xE3), C(0x55, 0xFF, 0xFF, 0xFF), C(0xFF, 0x5A, 0x0F, 0x16), C(0xFF, 0xCF, 0x22, 0x2E));
     }
 
     // The clipboard can be held by another program for a moment: try a few times.

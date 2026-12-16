@@ -121,6 +121,82 @@ internal static class HangulStyleMapper
         return c is "FFFFFF" or "" ? "" : c;
     }
 
+    // Line widths of HWP 5, in millimetres, by their number (0-15).
+    static readonly double[] HwpWidthsMm = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0];
+
+    /// <summary>
+    /// The four cell borders of a border/fill record: after the 2 attribute bytes come the kinds (4 bytes: left, right,
+    /// top, bottom), the widths (4 bytes) and the colours (4 x COLORREF). Null when the record is too short.
+    /// </summary>
+    public static CellBorders? ReadBorders(byte[] d)
+    {
+        if (d.Length < 26) return null;
+        Border One(int i)
+        {
+            int kind = d[2 + i], width = d[6 + i];
+            var style = HwpLineStyle(kind);
+            if (style == "nil") return Border.None;
+            var color = Rgb(BitConverter.ToUInt32(d, 10 + 4 * i));
+            return new Border(style, MmToEighths(HwpWidthsMm[Math.Clamp(width, 0, HwpWidthsMm.Length - 1)], style), color.Length == 0 ? "000000" : color);
+        }
+        return new CellBorders(One(0), One(1), One(2), One(3));
+    }
+
+    static string HwpLineStyle(int kind) => kind switch
+    {
+        0 => "nil",
+        1 => "single",
+        2 or 6 => "dashed",
+        3 or 7 => "dotted",
+        4 => "dotDash",
+        5 => "dotDotDash",
+        8 or 11 or 12 => "double",   // double, and the double+thin pairs
+        9 => "thinThickSmallGap",
+        10 => "thickThinSmallGap",
+        _ => "single",
+    };
+
+    /// <summary>Millimetres to 1/8 point (what DOCX border sizes use); at least 2, and 4 for double lines.</summary>
+    static int MmToEighths(double mm, string style)
+    {
+        int v = (int)Math.Round(mm * 72.0 / 25.4 * 8);
+        return Math.Max(style == "double" ? 4 : 2, v);
+    }
+
+    /// <summary>The padding of a cell (or the table's default): left, right, top, bottom, 2 bytes each, in HWPUNIT. Null when all zero.</summary>
+    public static CellPadding? ReadPadding(byte[] data, int offset)
+    {
+        if (data.Length < offset + 8) return null;
+        int V(int i) => Math.Clamp(BitConverter.ToUInt16(data, offset + 2 * i) / 5, 0, 5000);
+        var p = new CellPadding(V(0), V(1), V(2), V(3));
+        return p.IsEmpty ? null : p;
+    }
+
+    /// <summary>HWPX borders: kind ("SOLID", "DASH", "DOUBLE_SLIM"...), width ("0.12 mm") and colour ("#000000").</summary>
+    public static Border HwpxBorder(string? type, string? width, string? color)
+    {
+        var t = (type ?? "").Trim().ToUpperInvariant();
+        string style = t switch
+        {
+            "" or "NONE" => "nil",
+            _ when t.Contains("DOUBLE") => "double",
+            "DASH_DOT_DOT" => "dotDotDash",
+            "DASH_DOT" => "dotDash",
+            "DASH" or "LONG_DASH" => "dashed",
+            "DOT" or "CIRCLE" => "dotted",
+            _ => "single",
+        };
+        if (style == "nil") return Border.None;
+        double mm = 0.12;
+        if (width is not null)
+        {
+            var digits = new string(width.Trim().TakeWhile(ch => char.IsDigit(ch) || ch == '.').ToArray());
+            if (double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && parsed > 0) mm = Math.Min(parsed, 10);
+        }
+        var c = Hex(color);
+        return new Border(style, MmToEighths(mm, style), c.Length == 0 ? "000000" : c);
+    }
+
     /// <summary>The page definition inside a section definition (HWPTAG_PAGE_DEF), in HWPUNIT (1/7200 inch).</summary>
     public static PageSetup? ReadPageDef(byte[] d)
     {

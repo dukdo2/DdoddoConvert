@@ -23,6 +23,10 @@ public sealed class AppSettings
     public string PaperSize { get; set; } = "keep";
     /// <summary>Pictures: remove location, camera and other hidden information.</summary>
     public bool StripMetadata { get; set; }
+    /// <summary>Pictures: make the background transparent (local AI model, downloaded on first use).</summary>
+    public bool RemoveBackground { get; set; }
+    /// <summary>Colours of the window: "system" (follow Windows), "light" or "dark".</summary>
+    public string ThemeMode { get; set; } = "system";
     /// <summary>Videos: "keep", "720" (small) or "480" (very small).</summary>
     public string VideoSize { get; set; } = "keep";
 
@@ -56,7 +60,7 @@ public sealed class AppSettings
         "normal" => ImageOptions.Normal,
         "small" => ImageOptions.Small,
         _ => null,
-    }, StripMetadata);
+    }, StripMetadata, RemoveBackground);
 
     public VideoOptions ToVideoOptions() => new(VideoSize switch { "720" => VideoSizeChoice.Small720, "480" => VideoSizeChoice.Small480, _ => VideoSizeChoice.Keep });
 
@@ -64,6 +68,28 @@ public sealed class AppSettings
         PageOrientation switch { "portrait" => PageOrientationChoice.Portrait, "landscape" => PageOrientationChoice.Landscape, _ => PageOrientationChoice.Keep },
         PageFit switch { "width" => PageFitChoice.Width, "page" => PageFitChoice.Page, _ => PageFitChoice.Keep },
         PaperSize switch { "a4" => PaperChoice.A4, "a3" => PaperChoice.A3, "letter" => PaperChoice.Letter, _ => PaperChoice.Keep });
+}
+
+/// <summary>The window colour choices kept in <see cref="AppSettings.ThemeMode"/>.</summary>
+public static class ThemeModes
+{
+    public const string System = "system", Light = "light", Dark = "dark";
+
+    /// <summary>Anything unknown (an old or edited settings file) means following Windows.</summary>
+    public static string Normalize(string? mode) => mode?.Trim().ToLowerInvariant() switch
+    {
+        Light => Light,
+        Dark => Dark,
+        _ => System,
+    };
+
+    /// <summary>True when the dark colours are to be used; <paramref name="systemIsDark"/> is only asked for when following Windows.</summary>
+    public static bool IsDark(string? mode, Func<bool> systemIsDark) => Normalize(mode) switch
+    {
+        Dark => true,
+        Light => false,
+        _ => systemIsDark(),
+    };
 }
 
 public enum PageOrientationChoice { Keep, Portrait, Landscape }
@@ -81,12 +107,12 @@ public sealed record PageOptions(
 }
 
 /// <summary>Size and quality of converted pictures. Null keeps the picture's size / uses the format's default quality.</summary>
-public sealed record ImageOptions(int? MaxSide = null, int? Quality = null, bool StripMetadata = false)
+public sealed record ImageOptions(int? MaxSide = null, int? Quality = null, bool StripMetadata = false, bool RemoveBackground = false)
 {
     public const int Normal = 80, Small = 65;
     public static readonly ImageOptions Default = new();
     /// <summary>Changes the picture itself, so even the same format is worth writing again.</summary>
-    public bool Active => MaxSide is > 0 || Quality is not null || StripMetadata;
+    public bool Active => MaxSide is > 0 || Quality is not null || StripMetadata || RemoveBackground;
 }
 
 public enum VideoSizeChoice { Keep, Small720, Small480 }

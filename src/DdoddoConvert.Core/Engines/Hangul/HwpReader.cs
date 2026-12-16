@@ -60,7 +60,11 @@ internal static class HwpReader
             }
             else if (r.Tag == TagDocMappings) HangulStyleMapper.ReadMappings(r.Data, ctx.Fonts);
             else if (r.Tag == TagDocFaceName) ctx.Fonts.Faces.Add(HangulStyleMapper.ReadFaceName(r.Data));
-            else if (r.Tag == TagDocBorderFill) ctx.FillColors.Add(HangulStyleMapper.ReadBorderFillColor(r.Data));
+            else if (r.Tag == TagDocBorderFill)
+            {
+                ctx.FillColors.Add(HangulStyleMapper.ReadBorderFillColor(r.Data));
+                ctx.Borders.Add(HangulStyleMapper.ReadBorders(r.Data));
+            }
             else if (r.Tag == TagDocCharShape) pendingCharShapes.Add(r.Data);
             else if (r.Tag == TagDocParaShape) ctx.ParaStyles.Add(HangulStyleMapper.ReadParaShape(r.Data));
         }
@@ -76,11 +80,15 @@ internal static class HwpReader
             ReadParagraphs(tree, 0, tree.Count, doc.Blocks, ctx);
         }
         doc.Page = ctx.Page;
+        doc.HeaderParas.AddRange(ctx.Header);
+        doc.FooterParas.AddRange(ctx.Footer);
         return doc;
     }
 
     sealed class Ctx(Cfb cfb, bool compressed)
     {
+        public readonly List<CellBorders?> Borders = [];
+        public List<Para> Header = [], Footer = [];
         public readonly Cfb Cfb = cfb;
         public readonly bool Compressed = compressed;
         public readonly Dictionary<int, (int Id, string Ext)> BinData = [];
@@ -265,6 +273,16 @@ internal static class HwpReader
                 foreach (var n in notes) output.Add(n is Para p ? p.Prefixed("※ ") : n);
                 return notes.Count > 0;
             }
+            case "head" or "foot":
+            {
+                // Page header and footer: the first of each is kept (as text), not the even/odd variants.
+                var inner = new List<Block>();
+                ReadLists(ctrl.Children, inner, ctx);
+                var paras = HangulDoc.FlattenToParas(inner);
+                if (id == "head" && ctx.Header.Count == 0) ctx.Header = paras;
+                else if (id == "foot" && ctx.Footer.Count == 0) ctx.Footer = paras;
+                return false;
+            }
             case "secd":
             {
                 var def = ctrl.Children.FirstOrDefault(c => c.Tag == TagPageDef);
@@ -325,6 +343,9 @@ internal static class HwpReader
     {
         var kids = ctrl.Children;
         var cells = new List<Cell>();
+        // The table's own cell padding (used by cells that give none): TABLE record, 10 bytes in.
+        var tableRec = kids.FirstOrDefault(k => k.Tag == TagTable);
+        var tablePadding = tableRec is null ? null : HangulStyleMapper.ReadPadding(tableRec.Data, 10);
         for (int i = 0; i < kids.Count; i++)
         {
             if (kids[i].Tag != TagListHeader) continue;
@@ -339,13 +360,17 @@ internal static class HwpReader
             ReadParagraphs(kids, i + 1, end, blocks, ctx);
             ReadParagraphs(kids[i].Children, 0, kids[i].Children.Count, blocks, ctx);
             string bg = "", valign = "";
+            CellBorders? borders = null;
             if (d.Length >= 34)
             {
                 int fill = BitConverter.ToUInt16(d, 32) - 1;   // 1-based; 0 = none
                 if (fill >= 0 && fill < ctx.FillColors.Count) bg = ctx.FillColors[fill];
+                if (fill >= 0 && fill < ctx.Borders.Count) borders = ctx.Borders[fill];
             }
             if (d.Length >= 6) valign = ((BitConverter.ToUInt32(d, 2) >> 5) & 3) switch { 1 => "center", 2 => "bottom", _ => "" };
-            cells.Add(new Cell(row, col, rowSpan, colSpan, width, blocks, bg, valign));
+            // Cell padding: left, right, top, bottom (HWPUNIT) after the height; all zero means the table's own.
+            var padding = HangulStyleMapper.ReadPadding(d, 24) ?? tablePadding;
+            cells.Add(new Cell(row, col, rowSpan, colSpan, width, blocks, bg, valign, borders, padding));
         }
         if (cells.Count == 0) return false;
         output.Add(new Table(cells));

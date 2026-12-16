@@ -13,7 +13,11 @@ namespace DdoddoConvert.App;
 /// </summary>
 public partial class NotesWindow : Window
 {
-    NotesWindow() => InitializeComponent();
+    NotesWindow()
+    {
+        InitializeComponent();
+        ThemeManager.Attach(this);
+    }
 
     public static void ShowInstalled(Window? owner, IReadOnlyList<ReleaseInfo> releases)
     {

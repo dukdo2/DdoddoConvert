@@ -3,20 +3,24 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <!-- Light colours. ThemeManager replaces these at start and changes them when the theme changes (light, dark or follow Windows). -->
         <SolidColorBrush x:Key="Accent" Color="#A82A6E"/>
+        <SolidColorBrush x:Key="AccentHover" Color="#7A1650"/>
         <SolidColorBrush x:Key="AccentSoft" Color="#F8E8F1"/>
         <SolidColorBrush x:Key="Ink" Color="#1F2328"/>
         <SolidColorBrush x:Key="Muted" Color="#6E7781"/>
         <SolidColorBrush x:Key="Line" Color="#D8DEE4"/>
         <SolidColorBrush x:Key="Panel" Color="#F6F8FA"/>
+        <SolidColorBrush x:Key="Surface" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="Card" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="Warn" Color="#9A6700"/>
         <SolidColorBrush x:Key="Bad" Color="#CF222E"/>
         <SolidColorBrush x:Key="Good" Color="#1A7F37"/>
 
         <Style TargetType="Button" x:Key="BaseButton">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
             <Setter Property="Padding" Value="14,7"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -28,7 +32,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Panel}"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -40,8 +44,8 @@
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource BaseButton}"/>
         <Style TargetType="Button" x:Key="PrimaryButton" BasedOn="{StaticResource BaseButton}">
-            <Setter Property="Background" Value="{StaticResource Accent}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Template">
@@ -52,7 +56,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="#7A1650"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentHover}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -65,7 +69,7 @@
 
         <!-- Plain text link (footer, About window), same as the other DDODDO PC programs -->
         <Style TargetType="Button" x:Key="TextLink">
-            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Template">
@@ -74,7 +78,7 @@
                         <ContentPresenter x:Name="c" VerticalAlignment="Center"/>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -90,17 +94,17 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="b" MinWidth="64" Padding="12,6" CornerRadius="16" BorderThickness="1"
-                                Background="White" BorderBrush="{StaticResource Line}">
+                                Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}">
                             <TextBlock x:Name="t" Text="{TemplateBinding Content}" HorizontalAlignment="Center"
-                                       FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="b" Property="Background" Value="{StaticResource Accent}"/>
-                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="t" Property="Foreground" Value="White"/>
                             </Trigger>
                         </ControlTemplate.Triggers>

@@ -58,6 +58,8 @@ internal static class HwpxReader
                 foreach (var p in root.Elements().Where(e => e.Name.LocalName == "p")) ReadParagraph(p, doc.Blocks, ctx);
             }
             doc.Page = ctx.Page;
+            doc.HeaderParas.AddRange(ctx.Header);
+            doc.FooterParas.AddRange(ctx.Footer);
             return doc;
         }
     }
@@ -67,6 +69,8 @@ internal static class HwpxReader
         public readonly Dictionary<string, CharStyle> CharStyles = [];
         public readonly Dictionary<string, ParaStyle> ParaStyles = [];
         public readonly Dictionary<string, string> FillColors = [];
+        public readonly Dictionary<string, CellBorders> Borders = [];
+        public List<Para> Header = [], Footer = [];
         public PageSetup? Page;
     }
 
@@ -140,6 +144,13 @@ internal static class HwpxReader
             var brush = bf.Descendants().FirstOrDefault(e => e.Name.LocalName == "winBrush");
             var c = HangulStyleMapper.Hex(Attr(brush, "faceColor"));
             ctx.FillColors[Attr(bf, "id")] = c == "FFFFFF" ? "" : c;
+            Border Side(string name)
+            {
+                var e = Child(bf, name);
+                return e is null ? Border.None : HangulStyleMapper.HwpxBorder(Attr(e, "type"), Attr(e, "width"), Attr(e, "color"));
+            }
+            if (Child(bf, "leftBorder") is not null || Child(bf, "topBorder") is not null)
+                ctx.Borders[Attr(bf, "id")] = new CellBorders(Side("leftBorder"), Side("rightBorder"), Side("topBorder"), Side("bottomBorder"));
         }
     }
 
@@ -225,7 +236,18 @@ internal static class HwpxReader
                             Flush();
                             foreach (var n in notes) output.Add(n is Para para ? para.Prefixed("※ ") : n);
                         }
-                        break;   // header, footer, column and page settings are left out
+                        // The page header and footer (the first of each, as text).
+                        foreach (var hf in x.Elements().Where(e => e.Name.LocalName is "header" or "footer"))
+                        {
+                            bool isHeader = hf.Name.LocalName == "header";
+                            if ((isHeader ? ctx.Header : ctx.Footer).Count > 0) continue;
+                            var inner = new List<Block>();
+                            foreach (var sub in hf.Elements().Where(e => e.Name.LocalName == "subList"))
+                                foreach (var hp in sub.Elements().Where(e => e.Name.LocalName == "p")) ReadParagraph(hp, inner, ctx);
+                            var paras = HangulDoc.FlattenToParas(inner);
+                            if (isHeader) ctx.Header = paras; else ctx.Footer = paras;
+                        }
+                        break;   // column and page settings are left out
                 }
             }
         }
@@ -271,6 +293,7 @@ internal static class HwpxReader
     static void ReadTable(XElement tbl, List<Block> output, Ctx ctx)
     {
         var cells = new List<Cell>();
+        var tablePadding = Padding(tbl.Elements().FirstOrDefault(e => e.Name.LocalName == "inMargin"));
         int rowIndex = 0;
         foreach (var tr in tbl.Elements().Where(e => e.Name.LocalName == "tr"))
         {
@@ -290,12 +313,23 @@ internal static class HwpxReader
                     foreach (var p in sub.Elements().Where(e => e.Name.LocalName == "p")) ReadParagraph(p, blocks, ctx);
                 }
                 var bg = ctx.FillColors.TryGetValue(Attr(tc, "borderFillIDRef"), out var fc) ? fc : "";
-                cells.Add(new Cell(row, col, rowSpan, colSpan, Int(sz, "width") / 5, blocks, bg, valign));
+                var borders = ctx.Borders.TryGetValue(Attr(tc, "borderFillIDRef"), out var cb) ? cb : null;
+                var padding = Padding(tc.Elements().FirstOrDefault(e => e.Name.LocalName == "cellMargin")) ?? tablePadding;
+                cells.Add(new Cell(row, col, rowSpan, colSpan, Int(sz, "width") / 5, blocks, bg, valign, borders, padding));
                 colIndex = col + colSpan;
             }
             rowIndex++;
         }
         if (cells.Count > 0) output.Add(new Table(cells));
+    }
+
+    /// <summary>A margin element (left, right, top, bottom in HWPUNIT) as twips; null when missing or all zero.</summary>
+    static CellPadding? Padding(XElement? e)
+    {
+        if (e is null) return null;
+        int V(string a) => Math.Clamp(Int(e, a) / 5, 0, 5000);
+        var p = new CellPadding(V("left"), V("right"), V("top"), V("bottom"));
+        return p.IsEmpty ? null : p;
     }
 
     static int Int(XElement? e, string attr, int fallback = 0) =>

@@ -26,6 +26,8 @@ public partial class App : Application
             return;
         }
         ErrorLog.Folder = Path.Combine(StateFolder, "logs");
+        // Colours first: the windows pick up the brushes when they are made.
+        ThemeManager.Start(AppSettings.Load(Path.Combine(StateFolder, "settings.json")).ThemeMode);
         // Anything not handled elsewhere: write it down and keep the program open where possible.
         DispatcherUnhandledException += (_, args) =>
         {

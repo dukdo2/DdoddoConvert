@@ -73,12 +73,53 @@ internal sealed record Para(List<TextRun> Runs, ParaStyle Style) : Block
 
 internal sealed record Picture(byte[] Data, string Ext, int WidthTwips = 0, int HeightTwips = 0) : Block;
 internal sealed record Table(List<Cell> Cells) : Block;
-internal sealed record Cell(int Row, int Col, int RowSpan, int ColSpan, int WidthTwips, List<Block> Blocks, string BgColorHex = "", string VerticalAlign = "");
+internal sealed record Cell(int Row, int Col, int RowSpan, int ColSpan, int WidthTwips, List<Block> Blocks, string BgColorHex = "", string VerticalAlign = "",
+    CellBorders? Borders = null, CellPadding? Padding = null);
+
+/// <summary>One side of a cell: Style is a DOCX line name ("single", "dashed", "dotted", "double", ...) or "nil" for no line; Size in 1/8 point.</summary>
+internal sealed record Border(string Style, int Size, string ColorHex)
+{
+    public static readonly Border None = new("nil", 0, "");
+}
+
+internal sealed record CellBorders(Border Left, Border Right, Border Top, Border Bottom);
+
+/// <summary>Space between a cell's edge and its text, in twips.</summary>
+internal sealed record CellPadding(int Left, int Right, int Top, int Bottom)
+{
+    public bool IsEmpty => Left <= 0 && Right <= 0 && Top <= 0 && Bottom <= 0;
+}
 
 internal sealed class HangulDoc
 {
     public List<Block> Blocks { get; } = [];
     public PageSetup? Page { get; set; }
+    /// <summary>The page header and footer (the first one of each in the document), as paragraphs.</summary>
+    public List<Para> HeaderParas { get; } = [];
+    public List<Para> FooterParas { get; } = [];
+    public string HeaderText => string.Join("\n", HeaderParas.Select(p => p.Text));
+    public string FooterText => string.Join("\n", FooterParas.Select(p => p.Text));
+
+    /// <summary>Header and footer hold text only: tables become one line per row, pictures are left out.</summary>
+    internal static List<Para> FlattenToParas(IEnumerable<Block> blocks)
+    {
+        var list = new List<Para>();
+        foreach (var b in blocks)
+        {
+            switch (b)
+            {
+                case Para p when p.Text.Trim().Length > 0: list.Add(p); break;
+                case Table t:
+                    foreach (var row in t.Cells.GroupBy(c => c.Row).OrderBy(g => g.Key))
+                    {
+                        var text = string.Join("\t", row.OrderBy(c => c.Col).Select(c => string.Join(" ", FlattenToParas(c.Blocks).Select(p => p.Text.Replace('\n', ' ')))));
+                        if (text.Trim('\t', ' ').Length > 0) list.Add(new Para(text));
+                    }
+                    break;
+            }
+        }
+        return list;
+    }
 
     public int PictureCount => Count(Blocks, b => b is Picture);
     public int TableCount => Count(Blocks, b => b is Table);
@@ -137,14 +178,18 @@ internal sealed class HangulDoc
             && g.TopTwips + g.BottomTwips < g.HeightTwips - 1000 ? g : null;
         int textWidth = pg is null ? TextWidthTwips : pg.WidthTwips - pg.LeftTwips - pg.RightTwips - pg.GutterTwips;
         WriteBlocks(body, Blocks, media, ref docPrId, textWidth);
+        bool hasHeader = HeaderParas.Count > 0, hasFooter = FooterParas.Count > 0;
+        // Header and footer references come first inside the section properties.
+        var refs = (hasHeader ? "<w:headerReference w:type=\"default\" r:id=\"rIdHeader1\"/>" : "") +
+                   (hasFooter ? "<w:footerReference w:type=\"default\" r:id=\"rIdFooter1\"/>" : "");
         if (pg is null)
-            body.Append("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>")
+            body.Append("<w:sectPr>").Append(refs).Append("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>")
                 .Append("<w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr>");
         else
         {
             int w = pg.WidthTwips, h = pg.HeightTwips;
             if (pg.Landscape && w < h) (w, h) = (h, w);
-            body.Append($"<w:sectPr><w:pgSz w:w=\"{w}\" w:h=\"{h}\"{(pg.Landscape ? " w:orient=\"landscape\"" : "")}/>")
+            body.Append("<w:sectPr>").Append(refs).Append($"<w:pgSz w:w=\"{w}\" w:h=\"{h}\"{(pg.Landscape ? " w:orient=\"landscape\"" : "")}/>")
                 .Append($"<w:pgMar w:top=\"{pg.TopTwips}\" w:right=\"{pg.RightTwips}\" w:bottom=\"{pg.BottomTwips}\" w:left=\"{pg.LeftTwips}\" w:header=\"{pg.HeaderTwips}\" w:footer=\"{pg.FooterTwips}\" w:gutter=\"{pg.GutterTwips}\"/></w:sectPr>");
         }
 
@@ -159,6 +204,8 @@ internal sealed class HangulDoc
             string.Concat(exts.Select(e => $"<Default Extension=\"{e}\" ContentType=\"{MediaType(e)}\"/>")) +
             "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
             "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" +
+            (hasHeader ? "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>" : "") +
+            (hasFooter ? "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>" : "") +
             "</Types>");
         Put(zip, "_rels/.rels",
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
@@ -170,8 +217,14 @@ internal sealed class HangulDoc
             "<Relationship Id=\"rIdStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>");
         for (int i = 0; i < media.Count; i++)
             rels.Append($"<Relationship Id=\"rIdImg{i + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/{media[i].Name}\"/>");
+        if (hasHeader)
+            rels.Append("<Relationship Id=\"rIdHeader1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+        if (hasFooter)
+            rels.Append("<Relationship Id=\"rIdFooter1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
         rels.Append("</Relationships>");
         Put(zip, "word/_rels/document.xml.rels", rels.ToString());
+        if (hasHeader) Put(zip, "word/header1.xml", PartXml("hdr", HeaderParas));
+        if (hasFooter) Put(zip, "word/footer1.xml", PartXml("ftr", FooterParas));
         Put(zip, "word/styles.xml",
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
             "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
@@ -196,6 +249,17 @@ internal sealed class HangulDoc
             using var s = e.Open();
             s.Write(data);
         }
+    }
+
+    /// <summary>A header or footer part: the paragraphs only (a part must hold at least one).</summary>
+    static string PartXml(string root, List<Para> paras)
+    {
+        var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+        sb.Append($"<w:{root} xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+        foreach (var p in paras) WritePara(sb, p);
+        if (paras.Count == 0) sb.Append("<w:p/>");
+        sb.Append($"</w:{root}>");
+        return sb.ToString();
     }
 
     static void WriteBlocks(StringBuilder sb, List<Block> blocks, List<(string, byte[])> media, ref int docPrId, int widthTwips)
@@ -367,7 +431,26 @@ internal sealed class HangulDoc
                 if (span > 1) sb.Append($"<w:gridSpan w:val=\"{span}\"/>");
                 bool start = r == c.Row;
                 if (c.RowSpan > 1) sb.Append(start ? "<w:vMerge w:val=\"restart\"/>" : "<w:vMerge/>");
+                // Schema order inside tcPr: borders, shading, margins, vertical alignment.
+                if (c.Borders is { } cb)
+                {
+                    sb.Append("<w:tcBorders>");
+                    AppendBorder(sb, "top", cb.Top);
+                    AppendBorder(sb, "left", cb.Left);
+                    AppendBorder(sb, "bottom", cb.Bottom);
+                    AppendBorder(sb, "right", cb.Right);
+                    sb.Append("</w:tcBorders>");
+                }
                 if (c.BgColorHex.Length == 6) sb.Append($"<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{c.BgColorHex}\"/>");
+                if (c.Padding is { IsEmpty: false } pad)
+                {
+                    sb.Append("<w:tcMar>");
+                    sb.Append($"<w:top w:w=\"{Math.Clamp(pad.Top, 0, 5000)}\" w:type=\"dxa\"/>");
+                    sb.Append($"<w:left w:w=\"{Math.Clamp(pad.Left, 0, 5000)}\" w:type=\"dxa\"/>");
+                    sb.Append($"<w:bottom w:w=\"{Math.Clamp(pad.Bottom, 0, 5000)}\" w:type=\"dxa\"/>");
+                    sb.Append($"<w:right w:w=\"{Math.Clamp(pad.Right, 0, 5000)}\" w:type=\"dxa\"/>");
+                    sb.Append("</w:tcMar>");
+                }
                 if (c.VerticalAlign is "center" or "bottom") sb.Append($"<w:vAlign w:val=\"{c.VerticalAlign}\"/>");
                 sb.Append("</w:tcPr>");
                 int before = sb.Length;
@@ -380,6 +463,13 @@ internal sealed class HangulDoc
             sb.Append("</w:tr>");
         }
         sb.Append("</w:tbl>");
+    }
+
+    static void AppendBorder(StringBuilder sb, string side, Border b)
+    {
+        if (b.Style == "nil" || b.Size <= 0) { sb.Append($"<w:{side} w:val=\"nil\"/>"); return; }
+        var color = b.ColorHex.Length == 6 ? b.ColorHex : "auto";
+        sb.Append($"<w:{side} w:val=\"{b.Style}\" w:sz=\"{Math.Clamp(b.Size, 2, 96)}\" w:space=\"0\" w:color=\"{color}\"/>");
     }
 
     static bool EndsWithParagraph(StringBuilder sb)

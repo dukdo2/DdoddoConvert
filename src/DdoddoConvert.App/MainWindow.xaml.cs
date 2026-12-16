@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DdoddoConvert.Core;
+using DdoddoConvert.Core.Engines;
 using Microsoft.Win32;
 
 namespace DdoddoConvert.App;
@@ -66,6 +67,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ThemeManager.Attach(this);
+        // The model download and loading take a while the first time: say so.
+        BackgroundRemover.Notice += text => Dispatcher.BeginInvoke(() => { if (cts is not null) StatusText.Text = text; });
         FileList.ItemsSource = rows;
         rows.CollectionChanged += (_, _) => Refresh();
         OtherFolder.Unchecked += (_, _) => UpdateFolderOptions();
@@ -116,6 +120,8 @@ public partial class MainWindow : Window
             Select(SizeBox, settings.ImageMaxSide.ToString());
             Select(QualityBox, settings.ImageQuality);
             StripBox.IsChecked = settings.StripMetadata;
+            RemoveBgBox.IsChecked = settings.RemoveBackground;
+            Select(ThemeBox, ThemeModes.Normalize(settings.ThemeMode));
             converter.ImageOptions = settings.ToImageOptions();
             Select(VideoSizeBox, settings.VideoSize);
             converter.VideoOptions = settings.ToVideoOptions();
@@ -139,6 +145,8 @@ public partial class MainWindow : Window
         settings.ImageMaxSide = int.TryParse((SizeBox.SelectedItem as ComboBoxItem)?.Tag as string, out var side) ? side : 0;
         settings.ImageQuality = (QualityBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "high";
         settings.StripMetadata = StripBox.IsChecked == true;
+        settings.RemoveBackground = RemoveBgBox.IsChecked == true;
+        settings.ThemeMode = ThemeModes.Normalize((ThemeBox.SelectedItem as ComboBoxItem)?.Tag as string);
         settings.VideoSize = (VideoSizeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PageOrientation = (OrientationBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PageFit = (FitBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
@@ -161,6 +169,13 @@ public partial class MainWindow : Window
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
         Refresh();   // removing hidden data also works for the same format
+    }
+
+    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+        ThemeManager.Set(settings.ThemeMode);
     }
 
     void OnVideoOptionChanged(object sender, SelectionChangedEventArgs e)
@@ -305,7 +320,7 @@ public partial class MainWindow : Window
         foreach (var b in new[] { CatImage, CatAudio, CatVideo, CatDoc })
         {
             bool on = category?.ToString() == (string)b.Tag;
-            b.Background = on ? (Brush)FindResource("AccentSoft") : Brushes.White;
+            b.Background = (Brush)FindResource(on ? "AccentSoft" : "Card");
             b.BorderBrush = on ? (Brush)FindResource("Accent") : (Brush)FindResource("Line");
             TextElementForeground(b, on ? (Brush)FindResource("Accent") : (Brush)FindResource("Muted"));
         }
@@ -394,6 +409,15 @@ public partial class MainWindow : Window
         ImageOptionsRow.Visibility = imageOut || (category == Category.Image && to is null && rows.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
         VideoOptionsRow.Visibility = category == Category.Video && converter.HasFfmpeg && rows.Count > 0 &&
             (to is null || to.Category == Category.Video || to.Id == "gif") ? Visibility.Visible : Visibility.Collapsed;
+        BackgroundRow.Visibility = ImageOptionsRow.Visibility;
+        bool removeBg = RemoveBgBox.IsChecked == true;
+        bool noAlpha = to?.Id is "jpg" or "bmp";
+        BackgroundHint.Visibility = removeBg ? Visibility.Visible : Visibility.Collapsed;
+        BackgroundHint.Text = !removeBg ? "" : noAlpha
+            ? $"{to!.Name}은(는) 투명을 담지 못합니다. PNG나 WEBP를 고르세요."
+            : OnnxMaskProvider.IsModelReady ? "투명을 담는 형식(PNG, WEBP 등)으로 저장됩니다."
+            : "처음 한 번 모델 파일(약 5MB)을 내려받습니다. 인터넷 연결이 필요합니다.";
+        BackgroundHint.Foreground = (Brush)FindResource(removeBg && noAlpha ? "Warn" : "Muted");
         QualityBox.IsEnabled = QualityLabel.IsEnabled = to is null || to.Id is "jpg" or "webp" or "avif";
         // Excel to PDF, and Excel to pictures (made from the PDF), take a page setup.
         PageOptionsRow.Visibility = tool is null && to is not null && (to.Id == "pdf" || to.Category == Category.Image) &&

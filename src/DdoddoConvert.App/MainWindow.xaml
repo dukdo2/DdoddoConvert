@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="또또변환기" Width="760" Height="740" MinWidth="620" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Background="White" Icon="Assets/app.ico"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Surface}" Icon="Assets/app.ico"
         FontFamily="Malgun Gothic, Segoe UI" FontSize="13" Foreground="{StaticResource Ink}"
         AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver" UseLayoutRounding="True">
     <DockPanel>
@@ -18,6 +18,12 @@
         </Border>
         <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,10" LastChildFill="False">
             <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+            <ComboBox x:Name="ThemeBox" DockPanel.Dock="Right" Width="112" FontSize="12" Margin="14,0,0,0" Padding="8,2"
+                      ToolTip="화면 색: 시스템 설정을 따르거나 밝게, 어둡게 고정" SelectionChanged="OnThemeChanged">
+                <ComboBoxItem Content="화면 · 시스템" Tag="system"/>
+                <ComboBoxItem Content="화면 · 밝게" Tag="light"/>
+                <ComboBoxItem Content="화면 · 어둡게" Tag="dark"/>
+            </ComboBox>
             <Button DockPanel.Dock="Right" Style="{StaticResource TextLink}" Content="정보" Click="OnAbout" ToolTip="버전, 업데이트, 라이선스" Margin="14,0,0,0"/>
             <Button DockPanel.Dock="Right" Style="{StaticResource TextLink}" Click="OnSupport" ToolTip="또또변환기 후원하기" x:Name="SupportLink">
                 <TextBlock><Run Text="♥ " Foreground="#E0457B"/><Run Text="후원" Foreground="{StaticResource Muted}"/></TextBlock>
@@ -67,7 +73,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border Background="White" CornerRadius="6" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                                            <Border Background="{DynamicResource Card}" CornerRadius="6" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="1">
                                                 <ContentPresenter/>
                                             </Border>
                                         </ControlTemplate>
@@ -138,6 +144,13 @@
                 <CheckBox x:Name="StripBox" Content="위치·카메라 정보 지우기" Margin="18,0,0,0" VerticalContentAlignment="Center"
                           ToolTip="사진에 들어 있는 촬영 위치(GPS), 촬영 날짜, 카메라 종류 같은 정보를 지웁니다. 사진 방향은 그림에 반영해 그대로 보입니다."
                           Checked="OnImageCheckChanged" Unchecked="OnImageCheckChanged"/>
+            </StackPanel>
+            <StackPanel x:Name="BackgroundRow" Orientation="Horizontal" Margin="0,4,0,4" Visibility="Collapsed">
+                <CheckBox x:Name="RemoveBgBox" Content="배경 지우기" VerticalContentAlignment="Center"
+                          ToolTip="사진 속 주인공만 남기고 배경을 투명하게 만듭니다. 이 PC에서 처리하며, 처음 한 번 작은 모델 파일(약 5MB)을 내려받습니다. PNG, WEBP처럼 투명을 지원하는 형식으로 저장하세요."
+                          Checked="OnImageCheckChanged" Unchecked="OnImageCheckChanged"/>
+                <TextBlock x:Name="BackgroundHint" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0"
+                           Text="투명을 담는 PNG, WEBP 등으로 저장됩니다. 처음에는 모델을 내려받느라 시간이 걸립니다."/>
             </StackPanel>
             <StackPanel x:Name="VideoOptionsRow" Orientation="Horizontal" Margin="0,4,0,4" Visibility="Collapsed">
                 <TextBlock Text="영상 크기" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -218,7 +231,7 @@
             <Setter Property="Padding" Value="0,10"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource Card}"/>
             <Setter Property="TextElement.Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="TextElement.FontWeight" Value="SemiBold"/>
             <Style.Resources>

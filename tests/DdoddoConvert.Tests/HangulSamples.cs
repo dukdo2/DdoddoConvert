@@ -279,6 +279,114 @@ static class HangulSamples
             """);
     }
 
+    public const string HeaderLine = "머리말 문구", FooterLine = "꼬리말 문구";
+
+    /// <summary>
+    /// An HWP 5 file (1.2.0 tests): a header and a footer control, and a table of two cells. The first cell has its own padding
+    /// and the border/fill 1 (left solid 0.5 mm red, right double 0.2 mm blue, top dashed 0.12 mm green, bottom none); the second
+    /// has no padding of its own (the table's) and no border/fill.
+    /// </summary>
+    public static void MakeBorderedHwp(string path)
+    {
+        var header = new byte[256];
+        Encoding.ASCII.GetBytes("HWP Document File").CopyTo(header, 0);
+        BitConverter.GetBytes(0x05000300u).CopyTo(header, 32);
+
+        var docInfo = new MemoryStream();
+        var bf = new byte[48];
+        bf[2] = 1; bf[3] = 8; bf[4] = 2; bf[5] = 0;                       // kinds: left, right, top, bottom
+        bf[6] = 7; bf[7] = 3; bf[8] = 1; bf[9] = 0;                       // widths: 0.5, 0.2, 0.12, 0.1 mm
+        BitConverter.GetBytes(0x000000FFu).CopyTo(bf, 10);                // left red (COLORREF 0x00BBGGRR)
+        BitConverter.GetBytes(0x00FF0000u).CopyTo(bf, 14);                // right blue
+        BitConverter.GetBytes(0x0000FF00u).CopyTo(bf, 18);                // top green
+        Rec(docInfo, 0x14, 0, bf);
+
+        var body = new MemoryStream();
+        Rec(body, 0x42, 0, ParaHeader());
+        var text = new List<byte>();
+        foreach (var code in new ushort[] { 16, 16, 11 })
+        {
+            text.AddRange(U16(code));
+            for (int i = 0; i < 6; i++) text.AddRange(U16(0));
+            text.AddRange(U16(code));
+        }
+        text.AddRange(U16(13));
+        Rec(body, 0x43, 1, text.ToArray());
+        Rec(body, 0x47, 1, [.. CtrlId("head"), .. U32(0)]);
+        Rec(body, 0x48, 2, new byte[8]);
+        Paragraph(body, 2, HeaderLine + "\r");
+        Rec(body, 0x47, 1, [.. CtrlId("foot"), .. U32(0)]);
+        Rec(body, 0x48, 2, new byte[8]);
+        Paragraph(body, 2, FooterLine + "\r");
+        Rec(body, 0x47, 1, CtrlId("tbl "));
+        Rec(body, 0x4D, 2, [.. U32(0), .. U16(1), .. U16(2), .. U16(0), .. U16(1000), .. U16(1000), .. U16(1000), .. U16(1000)]);
+        for (int col = 0; col < 2; col++)
+        {
+            var d = new byte[34];
+            BitConverter.GetBytes((short)1).CopyTo(d, 0);
+            BitConverter.GetBytes((ushort)col).CopyTo(d, 8);
+            BitConverter.GetBytes((ushort)1).CopyTo(d, 12);
+            BitConverter.GetBytes((ushort)1).CopyTo(d, 14);
+            BitConverter.GetBytes(20000u).CopyTo(d, 16);
+            if (col == 0)
+            {
+                // padding left, right, top, bottom in HWPUNIT: 100, 120, 140, 160 twips; border/fill number 1.
+                U16(500).CopyTo(d, 24); U16(600).CopyTo(d, 26); U16(700).CopyTo(d, 28); U16(800).CopyTo(d, 30);
+                BitConverter.GetBytes((ushort)1).CopyTo(d, 32);
+            }
+            Rec(body, 0x48, 2, d);
+            Paragraph(body, 2, (col == 0 ? "A" : "B") + "\r");
+        }
+        Cfb.Write(path,
+        [
+            ("FileHeader", header),
+            ("DocInfo", docInfo.ToArray()),
+            ("BodyText/Section0", body.ToArray()),
+        ]);
+    }
+
+    /// <summary>The same document as <see cref="MakeBorderedHwp"/> in HWPX.</summary>
+    public static void MakeBorderedHwpx(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Create);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+        Put(zip, "mimetype", "application/hwp+zip", CompressionLevel.NoCompression);
+        Put(zip, "Contents/content.hpf", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf/"><opf:manifest>
+            <opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>
+            <opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>
+            </opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/><opf:itemref idref="section0" linear="yes"/></opf:spine></opf:package>
+            """);
+        Put(zip, "Contents/header.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <hh:head xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"><hh:refList>
+            <hh:borderFills><hh:borderFill id="1">
+              <hh:leftBorder type="SOLID" width="0.5 mm" color="#FF0000"/><hh:rightBorder type="DOUBLE_SLIM" width="0.2 mm" color="#0000FF"/>
+              <hh:topBorder type="DASH" width="0.12 mm" color="#00FF00"/><hh:bottomBorder type="NONE" width="0.1 mm" color="#000000"/>
+            </hh:borderFill></hh:borderFills>
+            </hh:refList></hh:head>
+            """);
+        Put(zip, "Contents/section0.xml", $$"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+            <hp:p><hp:run>
+              <hp:ctrl><hp:header applyPageType="BOTH"><hp:subList><hp:p><hp:run><hp:t>{{HeaderLine}}</hp:t></hp:run></hp:p></hp:subList></hp:header></hp:ctrl>
+              <hp:ctrl><hp:footer applyPageType="BOTH"><hp:subList><hp:p><hp:run><hp:t>{{FooterLine}}</hp:t></hp:run></hp:p></hp:subList></hp:footer></hp:ctrl>
+              <hp:tbl rowCnt="1" colCnt="2"><hp:inMargin left="1000" right="1000" top="1000" bottom="1000"/>
+                <hp:tr>
+                  <hp:tc borderFillIDRef="1"><hp:subList><hp:p><hp:run><hp:t>A</hp:t></hp:run></hp:p></hp:subList>
+                    <hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="20000" height="2000"/>
+                    <hp:cellMargin left="500" right="600" top="700" bottom="800"/></hp:tc>
+                  <hp:tc borderFillIDRef="9"><hp:subList><hp:p><hp:run><hp:t>B</hp:t></hp:run></hp:p></hp:subList>
+                    <hp:cellAddr colAddr="1" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/><hp:cellSz width="20000" height="2000"/></hp:tc>
+                </hp:tr>
+              </hp:tbl>
+            </hp:run></hp:p>
+            </hs:sec>
+            """);
+    }
+
     static void Cell(Stream s, int col, int row, int colSpan, int width, string text)
     {
         var d = new byte[34];
