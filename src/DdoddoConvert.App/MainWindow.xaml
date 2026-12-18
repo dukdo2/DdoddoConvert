@@ -111,6 +111,15 @@
         <!-- Target extension -->
         <StackPanel Grid.Row="3" Margin="0,16,0,0">
             <TextBlock Text="바꿀 확장자" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <TextBlock Text="프리셋" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="PresetBox" Width="210" SelectionChanged="OnPresetPicked"
+                          ToolTip="자주 쓰는 형식·옵션을 골라 한 번에 적용합니다."/>
+                <Button x:Name="PresetSaveButton" Content="현재 설정 저장" Padding="10,3" Margin="8,0,0,0" Click="OnPresetSave"
+                        ToolTip="지금 고른 형식과 옵션을 이름을 붙여 저장합니다."/>
+                <Button x:Name="PresetDeleteButton" Content="삭제" Padding="10,3" Margin="6,0,0,0" Click="OnPresetDelete" IsEnabled="False"
+                        ToolTip="내가 저장한 프리셋을 지웁니다."/>
+            </StackPanel>
             <WrapPanel x:Name="TargetPanel"/>
             <StackPanel x:Name="CrossSection" Orientation="Horizontal" Visibility="Collapsed">
                 <TextBlock x:Name="CrossLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Top" Margin="0,6,12,0" MinWidth="64"/>
@@ -137,9 +146,9 @@
                 </ComboBox>
                 <TextBlock x:Name="QualityLabel" Text="화질" VerticalAlignment="Center" Margin="18,0,8,0"/>
                 <ComboBox x:Name="QualityBox" Width="150" SelectionChanged="OnImageOptionChanged">
-                    <ComboBoxItem Content="높음" Tag="high"/>
-                    <ComboBoxItem Content="보통 (더 작은 파일)" Tag="normal"/>
-                    <ComboBoxItem Content="낮음 (가장 작은 파일)" Tag="small"/>
+                    <ComboBoxItem Content="고품질 (92)" Tag="high"/>
+                    <ComboBoxItem Content="균형 (82)" Tag="normal"/>
+                    <ComboBoxItem Content="용량 절약 (68)" Tag="small"/>
                 </ComboBox>
                 <CheckBox x:Name="StripBox" Content="위치·카메라 정보 지우기" Margin="18,0,0,0" VerticalContentAlignment="Center"
                           ToolTip="사진에 들어 있는 촬영 위치(GPS), 촬영 날짜, 카메라 종류 같은 정보를 지웁니다. 사진 방향은 그림에 반영해 그대로 보입니다."
@@ -197,6 +206,8 @@
                            MaxWidth="340" TextTrimming="CharacterEllipsis"/>
                 <Button Content="찾기" Padding="10,3" Click="OnPickFolder" x:Name="PickFolderButton"/>
             </StackPanel>
+            <CheckBox x:Name="OpenFolderBox" Content="변환이 끝나면 저장 폴더 열기" Margin="0,6,0,0" VerticalContentAlignment="Center"
+                      Checked="OnOpenFolderOptionChanged" Unchecked="OnOpenFolderOptionChanged"/>
             <CheckBox x:Name="KeepFoldersBox" Content="넣은 폴더의 하위 폴더 구조 그대로 저장" IsChecked="True" Margin="0,6,0,0"
                       VerticalContentAlignment="Center" Visibility="Collapsed"/>
             <TextBlock Text="원본 파일은 그대로 두고 새 파일을 만듭니다. 같은 이름이 있으면 번호를 붙입니다."

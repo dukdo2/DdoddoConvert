@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         rows.CollectionChanged += (_, _) => Refresh();
         OtherFolder.Unchecked += (_, _) => UpdateFolderOptions();
         ApplySettings();
+        FillPresets();
         Loaded += async (_, _) =>
         {
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
@@ -128,6 +129,7 @@ public partial class MainWindow : Window
             Select(OrientationBox, settings.PageOrientation);
             Select(FitBox, settings.PageFit);
             Select(PaperBox, settings.PaperSize);
+            OpenFolderBox.IsChecked = settings.OpenOutputFolder;
             converter.PageOptions = settings.ToPageOptions();
         }
         finally { applyingSettings = false; }
@@ -151,6 +153,7 @@ public partial class MainWindow : Window
         settings.PageOrientation = (OrientationBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PageFit = (FitBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
         settings.PaperSize = (PaperBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "keep";
+        settings.OpenOutputFolder = OpenFolderBox.IsChecked == true;
         if (category is { } c && SelectedTarget is { } t) settings.LastTarget[c.ToString()] = t.Id;
         settings.Save(SettingsFile);
     }
@@ -169,6 +172,95 @@ public partial class MainWindow : Window
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
         Refresh();   // removing hidden data also works for the same format
+    }
+
+    void OnOpenFolderOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        SaveSettings();
+    }
+
+    // ---------- presets ----------
+
+    void FillPresets(string? select = null)
+    {
+        applyingSettings = true;
+        try
+        {
+            PresetBox.Items.Clear();
+            PresetBox.Items.Add(new ComboBoxItem { Content = "프리셋 고르기", Tag = null });
+            foreach (var p in ConvertPreset.BuiltIn) PresetBox.Items.Add(new ComboBoxItem { Content = "추천 · " + p.Name, Tag = p });
+            foreach (var p in settings.Presets) PresetBox.Items.Add(new ComboBoxItem { Content = "내 설정 · " + p.Name, Tag = p });
+            PresetBox.SelectedItem = PresetBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as ConvertPreset)?.Name == select) ?? PresetBox.Items[0];
+            PresetDeleteButton.IsEnabled = IsUserPreset(PresetBox.SelectedItem);
+        }
+        finally { applyingSettings = false; }
+    }
+
+    bool IsUserPreset(object? item) => (item as ComboBoxItem)?.Tag is ConvertPreset p && settings.Presets.Contains(p);
+
+    void OnPresetPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (applyingSettings || !IsLoaded) return;
+        PresetDeleteButton.IsEnabled = IsUserPreset(PresetBox.SelectedItem);
+        if ((PresetBox.SelectedItem as ComboBoxItem)?.Tag is not ConvertPreset p) return;
+        p.ApplyTo(settings);
+        ApplySettings();
+        converter.ImageOptions = settings.ToImageOptions();
+        converter.VideoOptions = settings.ToVideoOptions();
+        converter.PageOptions = settings.ToPageOptions();
+        Refresh();
+        var chip = Chips.FirstOrDefault(c => c.Tag is FileFormat f && f.Id == p.Target);
+        if (chip is not null) chip.IsChecked = true;
+        else if (p.Target is not null && rows.Count > 0) StatusText.Text = $"이 파일에는 '{p.Name}'의 형식을 쓸 수 없어 옵션만 적용했습니다.";
+        SaveSettings();
+    }
+
+    void OnPresetSave(object sender, RoutedEventArgs e)
+    {
+        var name = AskName();
+        if (string.IsNullOrWhiteSpace(name)) return;
+        name = name.Trim();
+        if (ConvertPreset.BuiltIn.Any(b => b.Name == name)) name += " (내 설정)";
+        SaveSettings();
+        settings.SavePreset(name, SelectedTarget?.Id);
+        settings.Save(SettingsFile);
+        FillPresets(name);
+        StatusText.Text = $"'{name}' 프리셋을 저장했습니다.";
+    }
+
+    void OnPresetDelete(object sender, RoutedEventArgs e)
+    {
+        if ((PresetBox.SelectedItem as ComboBoxItem)?.Tag is not ConvertPreset p || !IsUserPreset(PresetBox.SelectedItem)) return;
+        settings.DeletePreset(p.Name);
+        settings.Save(SettingsFile);
+        FillPresets();
+        StatusText.Text = $"'{p.Name}' 프리셋을 지웠습니다.";
+    }
+
+    /// <summary>A small box asking for the preset name.</summary>
+    string? AskName()
+    {
+        var box = new TextBox { MinWidth = 260, Padding = new Thickness(4, 3, 4, 3), MaxLength = 30 };
+        var ok = new Button { Content = "저장", IsDefault = true, Padding = new Thickness(16, 4, 16, 4), Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "취소", IsCancel = true, Padding = new Thickness(16, 4, 16, 4) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(18, 18, 18, 18) };
+        panel.Children.Add(new TextBlock { Text = "프리셋 이름", Margin = new Thickness(0, 0, 0, 6) });
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var dlg = new Window
+        {
+            Title = "프리셋 저장", Content = panel, SizeToContent = SizeToContent.WidthAndHeight, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+        };
+        dlg.SetResourceReference(BackgroundProperty, "Card");
+        dlg.SetResourceReference(ForegroundProperty, "Ink");
+        ok.Click += (_, _) => dlg.DialogResult = true;
+        dlg.Loaded += (_, _) => box.Focus();
+        return dlg.ShowDialog() == true ? box.Text : null;
     }
 
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)
@@ -490,6 +582,8 @@ public partial class MainWindow : Window
             SetBusy(false);
             OpenFolderButton.Visibility = lastOutputFolder is null ? Visibility.Collapsed : Visibility.Visible;
         }
+        // Once, and only when something was made (not for failures or a cancelled run with nothing done).
+        if (settings.OpenOutputFolder && rows.Any(r => r.Output is not null)) OnOpenFolder(this, new RoutedEventArgs());
     }
 
     /// <summary>Folders that cannot be written and drives that may fill up, before anything starts.</summary>

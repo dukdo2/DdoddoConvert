@@ -29,6 +29,10 @@ public sealed class AppSettings
     public string ThemeMode { get; set; } = "system";
     /// <summary>Videos: "keep", "720" (small) or "480" (very small).</summary>
     public string VideoSize { get; set; } = "keep";
+    /// <summary>Open the output folder in Explorer once after at least one file was converted.</summary>
+    public bool OpenOutputFolder { get; set; }
+    /// <summary>Presets saved by the user (the built-in ones are in <see cref="ConvertPreset.BuiltIn"/>).</summary>
+    public List<ConvertPreset> Presets { get; set; } = [];
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -55,6 +59,20 @@ public sealed class AppSettings
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Saves the current choices under <paramref name="name"/>; a preset with the same name is replaced.</summary>
+    public ConvertPreset SavePreset(string name, string? target)
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new ArgumentException("이름이 비어 있습니다.", nameof(name));
+        var preset = ConvertPreset.From(this, name, target);
+        int i = Presets.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0) Presets[i] = preset; else Presets.Add(preset);
+        return preset;
+    }
+
+    public bool DeletePreset(string name) =>
+        Presets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) > 0;
+
     public ImageOptions ToImageOptions() => new(ImageMaxSide > 0 ? ImageMaxSide : null, ImageQuality switch
     {
         "normal" => ImageOptions.Normal,
@@ -68,6 +86,44 @@ public sealed class AppSettings
         PageOrientation switch { "portrait" => PageOrientationChoice.Portrait, "landscape" => PageOrientationChoice.Landscape, _ => PageOrientationChoice.Keep },
         PageFit switch { "width" => PageFitChoice.Width, "page" => PageFitChoice.Page, _ => PageFitChoice.Keep },
         PaperSize switch { "a4" => PaperChoice.A4, "a3" => PaperChoice.A3, "letter" => PaperChoice.Letter, _ => PaperChoice.Keep });
+}
+
+/// <summary>A named set of output format and picture / video / Excel options.</summary>
+public sealed record ConvertPreset
+{
+    public string Name { get; init; } = "";
+    /// <summary>Output format id ("jpg", "png", "mp4"...); null leaves the current choice.</summary>
+    public string? Target { get; init; }
+    public int ImageMaxSide { get; init; }
+    public string ImageQuality { get; init; } = "high";
+    public bool StripMetadata { get; init; }
+    public bool RemoveBackground { get; init; }
+    public string VideoSize { get; init; } = "keep";
+    public string PageOrientation { get; init; } = "keep";
+    public string PageFit { get; init; } = "keep";
+    public string PaperSize { get; init; } = "keep";
+
+    public static ConvertPreset From(AppSettings s, string name, string? target) => new()
+    {
+        Name = name, Target = target, ImageMaxSide = s.ImageMaxSide, ImageQuality = s.ImageQuality,
+        StripMetadata = s.StripMetadata, RemoveBackground = s.RemoveBackground, VideoSize = s.VideoSize,
+        PageOrientation = s.PageOrientation, PageFit = s.PageFit, PaperSize = s.PaperSize,
+    };
+
+    /// <summary>Copies the options into the settings (not the output format: the window picks that from <see cref="Target"/>).</summary>
+    public void ApplyTo(AppSettings s)
+    {
+        s.ImageMaxSide = ImageMaxSide; s.ImageQuality = ImageQuality;
+        s.StripMetadata = StripMetadata; s.RemoveBackground = RemoveBackground; s.VideoSize = VideoSize;
+        s.PageOrientation = PageOrientation; s.PageFit = PageFit; s.PaperSize = PaperSize;
+    }
+
+    public static readonly IReadOnlyList<ConvertPreset> BuiltIn =
+    [
+        new() { Name = "사진 용량 줄이기", Target = "jpg", ImageMaxSide = 1920, ImageQuality = "small", StripMetadata = true },
+        new() { Name = "투명 배경 PNG", Target = "png", RemoveBackground = true },
+        new() { Name = "작은 영상 720p", Target = "mp4", VideoSize = "720" },
+    ];
 }
 
 /// <summary>The window colour choices kept in <see cref="AppSettings.ThemeMode"/>.</summary>
@@ -109,7 +165,7 @@ public sealed record PageOptions(
 /// <summary>Size and quality of converted pictures. Null keeps the picture's size / uses the format's default quality.</summary>
 public sealed record ImageOptions(int? MaxSide = null, int? Quality = null, bool StripMetadata = false, bool RemoveBackground = false)
 {
-    public const int Normal = 80, Small = 65;
+    public const int High = 92, Normal = 82, Small = 68;
     public static readonly ImageOptions Default = new();
     /// <summary>Changes the picture itself, so even the same format is worth writing again.</summary>
     public bool Active => MaxSide is > 0 || Quality is not null || StripMetadata || RemoveBackground;
