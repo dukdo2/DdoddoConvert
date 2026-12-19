@@ -94,10 +94,10 @@ public static class FormatCatalog
 
     public static string CategoryName(Category c) => c switch
     {
-        Category.Image => "이미지",
-        Category.Audio => "음원",
-        Category.Video => "영상",
-        _ => "문서",
+        Category.Image => Loc.Get("cat.image"),
+        Category.Audio => Loc.Get("cat.audio"),
+        Category.Video => Loc.Get("cat.video"),
+        _ => Loc.Get("cat.document"),
     };
 
     public static string FamilyName(DocFamily f) => f switch
@@ -105,7 +105,7 @@ public static class FormatCatalog
         DocFamily.Word => "Word",
         DocFamily.Excel => "Excel",
         DocFamily.PowerPoint => "PowerPoint",
-        DocFamily.Hangul => "한글",
+        DocFamily.Hangul => Loc.Get("family.hangul"),
         _ => "",
     };
 }

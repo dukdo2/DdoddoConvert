@@ -116,7 +116,7 @@ public sealed partial class FfmpegEngine : IEngine
         var args = BuildArgs(input, to, output, Options);
         var (code, err) = await RunAsync(args, progress, ct);
         if (code != 0)
-            throw new ConversionException("변환 중 오류가 났습니다. " + LastLine(err));
+            throw new ConversionException(Loc.Get("ffmpeg.convertFail", LastLine(err)));
         return null;
     }
 
@@ -124,7 +124,7 @@ public sealed partial class FfmpegEngine : IEngine
     {
         // Decode the first seconds; a broken file makes ffmpeg exit with an error.
         var (code, err) = await RunAsync(["-hide_banner", "-nostdin", "-v", "error", "-t", "3", "-i", output, "-f", "null", "-"], null, ct);
-        if (code != 0) throw new ConversionException("만든 파일을 다시 열지 못했습니다. " + LastLine(err));
+        if (code != 0) throw new ConversionException(Loc.Get("ffmpeg.reopenFail", LastLine(err)));
     }
 
     static string LastLine(string s) =>
@@ -140,7 +140,7 @@ public sealed partial class FfmpegEngine : IEngine
             RedirectStandardError = true,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        using var proc = Process.Start(psi) ?? throw new ConversionException("ffmpeg를 실행하지 못했습니다.");
+        using var proc = Process.Start(psi) ?? throw new ConversionException(Loc.Get("ffmpeg.startFail"));
         var err = new System.Text.StringBuilder();
         TimeSpan total = TimeSpan.Zero;
         proc.ErrorDataReceived += (_, e) =>

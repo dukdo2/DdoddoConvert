@@ -67,14 +67,14 @@ public sealed class HwpEngine(OfficeEngine office) : IEngine
         catch (ConversionException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new ConversionException("파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.", ex);
+            throw new ConversionException(Loc.Get("msg.fileInUse"), ex);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or OverflowException or FormatException)
         {
-            throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex);
+            throw new ConversionException(Loc.Get("hwp.readFail"), ex);
         }
         if (doc.TextLength == 0 && doc.PictureCount == 0 && doc.TableCount == 0)
-            throw new ConversionException("문서에서 옮길 글이나 그림을 찾지 못했습니다.");
+            throw new ConversionException(Loc.Get("hwp.nothing"));
         return doc;
     }
 
@@ -82,7 +82,7 @@ public sealed class HwpEngine(OfficeEngine office) : IEngine
     {
         if (to.Id != "txt") return office.VerifyAsync(output, to, ct);
         var info = new FileInfo(output);
-        if (!info.Exists || info.Length == 0) throw new ConversionException("텍스트 파일이 만들어지지 않았습니다.");
+        if (!info.Exists || info.Length == 0) throw new ConversionException(Loc.Get("hwp.noText"));
         return Task.CompletedTask;
     }
 }

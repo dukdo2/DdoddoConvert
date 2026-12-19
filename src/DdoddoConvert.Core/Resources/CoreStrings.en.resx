@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="bg.badFile" xml:space="preserve"><value>The downloaded background removal model file is not valid.</value></data>
+  <data name="bg.badMask" xml:space="preserve"><value>The background mask is not valid.</value></data>
+  <data name="bg.badOutput" xml:space="preserve"><value>The background removal model returned an invalid result.</value></data>
+  <data name="bg.downloadFail" xml:space="preserve"><value>Could not download the background removal model. Check your internet connection and try again.</value></data>
+  <data name="bg.downloading" xml:space="preserve"><value>Downloading the background removal model (about 5 MB, first time only)</value></data>
+  <data name="bg.loading" xml:space="preserve"><value>Loading the background removal model</value></data>
+  <data name="bg.openFail" xml:space="preserve"><value>Could not open the background removal model file. It will be downloaded again on the next try.</value></data>
+  <data name="bg.runFail" xml:space="preserve"><value>Could not run the background removal model.</value></data>
+  <data name="cat.audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="cat.document" xml:space="preserve"><value>Document</value></data>
+  <data name="cat.image" xml:space="preserve"><value>Image</value></data>
+  <data name="cat.video" xml:space="preserve"><value>Video</value></data>
+  <data name="doc.noPages" xml:space="preserve"><value>The document has no pages.</value></data>
+  <data name="family.hangul" xml:space="preserve"><value>Hangul</value></data>
+  <data name="ffmpeg.convertFail" xml:space="preserve"><value>An error occurred during conversion. {0}</value></data>
+  <data name="ffmpeg.reopenFail" xml:space="preserve"><value>Could not reopen the converted file. {0}</value></data>
+  <data name="ffmpeg.startFail" xml:space="preserve"><value>Could not start ffmpeg.</value></data>
+  <data name="file.empty" xml:space="preserve"><value>The file is empty.</value></data>
+  <data name="file.notFound" xml:space="preserve"><value>The file was not found.</value></data>
+  <data name="file.unsupported" xml:space="preserve"><value>Unsupported format.</value></data>
+  <data name="folder.badName" xml:space="preserve"><value>The folder name is not valid.</value></data>
+  <data name="folder.cannotCreate" xml:space="preserve"><value>Files cannot be created in this folder. {0}</value></data>
+  <data name="folder.noAccess" xml:space="preserve"><value>You do not have permission to create files in this folder.</value></data>
+  <data name="folder.notFound" xml:space="preserve"><value>The folder was not found. (The drive may have been removed or disconnected.)</value></data>
+  <data name="folder.pathLong" xml:space="preserve"><value>The folder path is too long.</value></data>
+  <data name="hwp.distributed" xml:space="preserve"><value>This Hangul document is locked for distribution and cannot be converted.</value></data>
+  <data name="hwp.equation" xml:space="preserve"><value>[Equation]</value></data>
+  <data name="hwp.noText" xml:space="preserve"><value>The text file was not created.</value></data>
+  <data name="hwp.notHwp5" xml:space="preserve"><value>This is not a Hangul document of HWP 5.0 or later. Documents from Hangul 97 or earlier cannot be converted.</value></data>
+  <data name="hwp.nothing" xml:space="preserve"><value>Found no text or pictures to carry over from the document.</value></data>
+  <data name="hwp.password" xml:space="preserve"><value>Password-protected Hangul documents cannot be converted.</value></data>
+  <data name="hwp.readFail" xml:space="preserve"><value>Could not read the Hangul document. The file may be damaged.</value></data>
+  <data name="hwpx.invalid" xml:space="preserve"><value>This is not a Hangul (HWPX) document, or it has no content.</value></data>
+  <data name="img.bgNeedsAlpha" xml:space="preserve"><value>To remove the background, convert to a format that supports transparency (PNG, WEBP, GIF, TIFF...). {0} cannot hold transparency.</value></data>
+  <data name="img.emptyOut" xml:space="preserve"><value>The converted image is empty.</value></data>
+  <data name="img.noFrames" xml:space="preserve"><value>The image contains no picture.</value></data>
+  <data name="img.readCorrupt" xml:space="preserve"><value>Could not read the image. The file may be damaged.</value></data>
+  <data name="img.readFail" xml:space="preserve"><value>Could not read the image.</value></data>
+  <data name="img.readFail2" xml:space="preserve"><value>Could not read the picture.</value></data>
+  <data name="img.reopenFail" xml:space="preserve"><value>Could not reopen the converted image.</value></data>
+  <data name="media.badProfile" xml:space="preserve"><value>This combination cannot be made with the built-in Windows converter.</value></data>
+  <data name="media.convertFail" xml:space="preserve"><value>An error occurred during conversion. The file may be damaged.</value></data>
+  <data name="media.noAudio" xml:space="preserve"><value>This video has no sound, so it cannot be converted to audio.</value></data>
+  <data name="media.noAudioOut" xml:space="preserve"><value>The converted file has no sound.</value></data>
+  <data name="media.noCodec" xml:space="preserve"><value>Windows on this PC has no codec to read this file. (It can be converted if ffmpeg is placed next to the program.)</value></data>
+  <data name="media.noVideoOut" xml:space="preserve"><value>The converted file has no video.</value></data>
+  <data name="media.readFail" xml:space="preserve"><value>Could not read the file. It may be damaged or contain unsupported content.</value></data>
+  <data name="media.reopenFail" xml:space="preserve"><value>Could not reopen the converted file.</value></data>
+  <data name="media.zeroLength" xml:space="preserve"><value>The converted file has a length of 0.</value></data>
+  <data name="msg.alreadyOnePage" xml:space="preserve"><value>The PDF has only one page, so it was not split.</value></data>
+  <data name="msg.cancelled" xml:space="preserve"><value>Cancelled.</value></data>
+  <data name="msg.cannotConvert" xml:space="preserve"><value>Cannot convert {0} to {1}.</value></data>
+  <data name="msg.cannotCreate" xml:space="preserve"><value>Could not create the file in the destination folder.</value></data>
+  <data name="msg.combineFail" xml:space="preserve"><value>Could not combine into a PDF. ({0}: {1})</value></data>
+  <data name="msg.done" xml:space="preserve"><value>Done</value></data>
+  <data name="msg.doneFixedExt" xml:space="preserve"><value>Done (content unchanged, only the extension was corrected)</value></data>
+  <data name="msg.doneMerged" xml:space="preserve"><value>Done ({0} files, {1} pages)</value></data>
+  <data name="msg.donePages" xml:space="preserve"><value>Done ({0} pages)</value></data>
+  <data name="msg.donePagesFiles" xml:space="preserve"><value>Done ({0} pages, {0} files)</value></data>
+  <data name="msg.failed" xml:space="preserve"><value>Could not convert. ({0}: {1})</value></data>
+  <data name="msg.ffmpegGif" xml:space="preserve"><value>ffmpeg is needed to convert a video to GIF. Put ffmpeg.exe in the ffmpeg folder inside the program folder.</value></data>
+  <data name="msg.fileInUse" xml:space="preserve"><value>The file cannot be opened. Check whether another program is using it.</value></data>
+  <data name="msg.hangulNeedsWord" xml:space="preserve"><value>Microsoft Word is needed to convert a Hangul document to {0}. DOCX and TXT work without it.</value></data>
+  <data name="msg.longPath" xml:space="preserve"><value>The file path is too long (260 characters or more). Move the file to a folder with a shorter path, or save to [Other folder].</value></data>
+  <data name="msg.nameExtract" xml:space="preserve"><value>{0} (pages {1})</value></data>
+  <data name="msg.nameMorePdfs" xml:space="preserve"><value> and {0} more</value></data>
+  <data name="msg.nameMorePictures" xml:space="preserve"><value> and {0} more</value></data>
+  <data name="msg.noPdf" xml:space="preserve"><value>There are no PDFs.</value></data>
+  <data name="msg.noPictures" xml:space="preserve"><value>There are no pictures to combine.</value></data>
+  <data name="msg.officeNeeded" xml:space="preserve"><value>Microsoft {0} must be installed to convert this document.</value></data>
+  <data name="msg.pdfFail" xml:space="preserve"><value>Could not create the PDF. ({0}: {1})</value></data>
+  <data name="msg.skippedSame" xml:space="preserve"><value>Skipped: the file is already in {0} format.</value></data>
+  <data name="note.animated" xml:space="preserve"><value>For an animated picture, only the first frame is saved.</value></data>
+  <data name="note.csv" xml:space="preserve"><value>Only the values of the first sheet are saved in the CSV.</value></data>
+  <data name="note.docImages" xml:space="preserve"><value>One picture file is created for each page. With several pages, the page number (-1, -2...) is added to the name.</value></data>
+  <data name="note.hangul" xml:space="preserve"><value>Carries over the text, tables, pictures and character/paragraph formatting (font, size, bold, colour, alignment, indents) of the Hangul document. Some formatting, such as headers and page numbers, may differ from the original.</value></data>
+  <data name="note.ico" xml:space="preserve"><value>The icon is fitted to a square, and reduced if it is larger than 256 pixels.</value></data>
+  <data name="note.imageDoc" xml:space="preserve"><value>Each picture goes on one page of the document.</value></data>
+  <data name="note.pdfWord" xml:space="preserve"><value>Converting a PDF to a Word document may change its look a little.</value></data>
+  <data name="note.transparent" xml:space="preserve"><value>Transparent areas are filled with white.</value></data>
+  <data name="note.txt" xml:space="preserve"><value>A text file keeps only the text; formatting and pictures are dropped.</value></data>
+  <data name="note.videoAudio" xml:space="preserve"><value>Extracts only the sound of the video into an audio file. Videos without sound cannot be converted.</value></data>
+  <data name="note.videoGif" xml:space="preserve"><value>Makes an animated GIF of the first {0} seconds at 12 frames per second. If no size is chosen, it is reduced to 480 pixels tall.</value></data>
+  <data name="office.badFile" xml:space="preserve"><value>The converted document is not in a valid format.</value></data>
+  <data name="office.convertFail" xml:space="preserve"><value>An error occurred while converting the document. {0}</value></data>
+  <data name="office.noFile" xml:space="preserve"><value>The document file was not created.</value></data>
+  <data name="office.noResponse" xml:space="preserve"><value>Office stopped responding, so the conversion was stopped. Open this file in Office yourself and check whether a warning window appears.</value></data>
+  <data name="office.openFail" xml:space="preserve"><value>Could not open the document. The file may be damaged or in a format Office cannot read.</value></data>
+  <data name="office.pageSetupFail" xml:space="preserve"><value>Excel could not change the page setup (orientation, fit, paper). This is not possible when no printer is installed on this PC. Set the page options to "Keep original" and try again.</value></data>
+  <data name="office.pageSetupFit" xml:space="preserve"><value>Could not fit the PDF page size to the page setup.</value></data>
+  <data name="office.passwordDoc" xml:space="preserve"><value>Password-protected documents cannot be converted. Remove the password and try again.</value></data>
+  <data name="office.startFail" xml:space="preserve"><value>Could not start Microsoft {0}.</value></data>
+  <data name="pdf.badPage" xml:space="preserve"><value>Could not read '{0}' as a page number. Example: 1-3, 5</value></data>
+  <data name="pdf.openFail" xml:space="preserve"><value>Could not open the PDF. The file may be damaged.</value></data>
+  <data name="pdf.pageRange" xml:space="preserve"><value>This PDF has only {0} pages. ('{1}')</value></data>
+  <data name="pdf.pagesRequired" xml:space="preserve"><value>Enter the page numbers to extract. Example: 1-3, 5</value></data>
+  <data name="pdf.password" xml:space="preserve"><value>Password-protected PDFs cannot be converted.</value></data>
+  <data name="pdf.passwordMerge" xml:space="preserve"><value>Password-protected PDFs cannot be merged or split. ({0})</value></data>
+  <data name="pdf.readFail" xml:space="preserve"><value>Could not read the PDF. The file may be damaged or use an unsupported method. ({0})</value></data>
+  <data name="pdf.reopenFail" xml:space="preserve"><value>Could not reopen the created PDF.</value></data>
+  <data name="pdf.tooManyPages" xml:space="preserve"><value>Too many pages.</value></data>
+  <data name="pdfimg.noFrames" xml:space="preserve"><value>{0} contains no picture.</value></data>
+  <data name="pdfimg.pageMismatch" xml:space="preserve"><value>The page count of the created PDF does not match. ({0}/{1})</value></data>
+  <data name="pdfimg.readFail" xml:space="preserve"><value>Could not read {0}. The file may be damaged.</value></data>
+  <data name="preset.photoSmall" xml:space="preserve"><value>Shrink photos</value></data>
+  <data name="preset.smallVideo" xml:space="preserve"><value>Small video 720p</value></data>
+  <data name="preset.transparentPng" xml:space="preserve"><value>PNG with transparent background</value></data>
+  <data name="shell.label" xml:space="preserve"><value>Convert with DdoddoConvert</value></data>
+  <data name="update.checkFail" xml:space="preserve"><value>Could not check for updates. Check your internet connection.</value></data>
+  <data name="update.downloadFail" xml:space="preserve"><value>Could not download the new version. Check your internet connection.</value></data>
+  <data name="update.hashMismatch" xml:space="preserve"><value>The downloaded file does not match the official file, so the update was not installed.</value></data>
+  <data name="update.noHash" xml:space="preserve"><value>The file has no checksum, so the update was not installed.</value></data>
+  <data name="update.notOfficial" xml:space="preserve"><value>The file is not from the official repository, so it was not downloaded.</value></data>
+  <data name="version.beta" xml:space="preserve"><value>beta</value></data>
+</root>

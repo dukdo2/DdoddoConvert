@@ -16,6 +16,8 @@ public partial class MainWindow
     enum BannerMode { None, ReadyToInstall, OpenReleasePage, JustUpdated }
 
     BannerMode banner;
+    // The banner's texts are kept as functions, so they can be made again in another language.
+    Func<string>? bannerText, bannerAction;
     string? downloadedSetup;
     bool checking;
     AppVersion? updatedFrom;
@@ -26,8 +28,8 @@ public partial class MainWindow
     void InitVersion()
     {
         var v = AppVersion.Current;
-        Title = v.IsPrerelease ? "또또변환기 (베타)" : "또또변환기";
-        VersionText.Text = "버전 " + v.Display;
+        Title = SR.Get(v.IsPrerelease ? "app.nameBeta" : "app.name");
+        VersionText.Text = SR.Get("main.version", v.Display);
     }
 
     async Task StartupUpdateAsync()
@@ -45,7 +47,7 @@ public partial class MainWindow
         if (lastRun is not null && lastRun < current)
         {
             updatedFrom = lastRun;
-            ShowBanner(BannerMode.JustUpdated, $"또또변환기 {current.Display}(으)로 업데이트했습니다.", "바뀐 점 보기");
+            ShowBanner(BannerMode.JustUpdated, () => SR.Get("upd.updated", current.Display), () => SR.Get("upd.seeChanges"));
             return;
         }
         if (Environment.GetEnvironmentVariable("DDC_NO_UPDATE") == "1") return;
@@ -55,22 +57,22 @@ public partial class MainWindow
     /// <summary>Looks for a newer version; returns a line for the About window (automatic checks ignore it).</summary>
     async Task<string> CheckAsync(bool manual)
     {
-        if (checking) return "이미 확인하는 중입니다.";
+        if (checking) return SR.Get("upd.checking");
         checking = true;
         try
         {
             var release = await UpdateService.FindNewerAsync();
-            if (release is null) return $"최신 버전입니다. ({AppVersion.Current.Display})";
+            if (release is null) return SR.Get("upd.latest", AppVersion.Current.Display);
             if (!UpdateService.IsInstalledCopy)
             {
                 // A copy unpacked from the zip cannot be updated in place: point to the download page.
-                ShowBanner(BannerMode.OpenReleasePage, $"새 버전 {release.Version.Display}이(가) 나왔습니다.", "받으러 가기");
-                return $"새 버전 {release.Version.Display}이(가) 있습니다. 창 위쪽 알림을 확인해 주세요.";
+                ShowBanner(BannerMode.OpenReleasePage, () => SR.Get("upd.newBanner", release.Version.Display), () => SR.Get("upd.download"));
+                return SR.Get("upd.newInfo", release.Version.Display);
             }
             downloadedSetup = await UpdateService.DownloadAsync(release);
             ShowBanner(BannerMode.ReadyToInstall,
-                $"새 버전 {release.Version.Display}을(를) 받았습니다. 업데이트하면 프로그램이 잠시 닫혔다가 다시 열립니다.", "지금 업데이트");
-            return $"새 버전 {release.Version.Display}을(를) 받았습니다. 창 위쪽 알림에서 업데이트할 수 있습니다.";
+                () => SR.Get("upd.readyBanner", release.Version.Display), () => SR.Get("upd.installNow"));
+            return SR.Get("upd.readyInfo", release.Version.Display);
         }
         catch (Exception e) when (e is UpdateException or System.Text.Json.JsonException)
         {
@@ -81,11 +83,13 @@ public partial class MainWindow
             checking = false;
         }
     }
-    void ShowBanner(BannerMode mode, string text, string action)
+    void ShowBanner(BannerMode mode, Func<string> text, Func<string> action)
     {
         banner = mode;
-        BannerText.Text = text;
-        BannerAction.Content = action;
+        bannerText = text;
+        bannerAction = action;
+        BannerText.Text = text();
+        BannerAction.Content = action();
         UpdateBanner.Visibility = Visibility.Visible;
     }
 
@@ -102,7 +106,7 @@ public partial class MainWindow
             case BannerMode.ReadyToInstall when downloadedSetup is not null:
                 if (cts is not null)
                 {
-                    StatusText.Text = "바꾸는 중에는 업데이트할 수 없습니다. 끝난 뒤 다시 눌러 주세요.";
+                    StatusText.Text = SR.Get("upd.busy");
                     return;
                 }
                 try
@@ -112,7 +116,7 @@ public partial class MainWindow
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    StatusText.Text = "업데이트를 시작하지 못했습니다. 다음에 다시 시도합니다.";
+                    StatusText.Text = SR.Get("upd.startFail");
                 }
                 break;
             case BannerMode.JustUpdated when updatedFrom is { } from:
@@ -142,12 +146,20 @@ public partial class MainWindow
         catch (Exception ex) when (ex is UpdateException or System.Text.Json.JsonException)
         {
             Mouse.OverrideCursor = null;
-            MessageBox.Show(this, "바뀐 점을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.", "바뀐 점", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, SR.Get("upd.notesFail"), SR.Get("notes.caption"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         Mouse.OverrideCursor = null;
         if (installed.Count > 0) NotesWindow.ShowInstalled(this, installed);
         else OpenReleasePage();
+    }
+
+    /// <summary>The banner is still showing in the old language: say it again.</summary>
+    void RefreshBanner()
+    {
+        if (bannerText is null || bannerAction is null || UpdateBanner.Visibility != Visibility.Visible) return;
+        BannerText.Text = bannerText();
+        BannerAction.Content = bannerAction();
     }
 
     void OnAbout(object sender, RoutedEventArgs e) => AboutWindow.Show(this, focusSupport: false, () => CheckAsync(manual: true));

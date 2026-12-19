@@ -31,7 +31,7 @@ public static class BackgroundRemover
     public static void Apply(IMagickImage<byte> img, BackgroundMask mask)
     {
         if (mask.Width <= 0 || mask.Height <= 0 || mask.Alpha.Length != mask.Width * mask.Height)
-            throw new ConversionException("배경을 가르는 결과가 올바르지 않습니다.");
+            throw new ConversionException(Loc.Get("bg.badMask"));
         if (img.Width == 0 || img.Height == 0) return;
 
         using var grey = new MagickImage();
@@ -98,7 +98,7 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
                 return new BackgroundMask(Side, Side, ToMask(output));
             }
         }
-        catch (OnnxRuntimeException ex) { throw new ConversionException("배경 지우기 모델을 실행하지 못했습니다.", ex); }
+        catch (OnnxRuntimeException ex) { throw new ConversionException(Loc.Get("bg.runFail"), ex); }
     }
 
     /// <summary>320x320, RGB, each channel scaled by the picture's brightest value and then (v - mean) / deviation, planes in order R, G, B.</summary>
@@ -113,14 +113,14 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
         }
         small.Resize(new MagickGeometry(Side, Side) { IgnoreAspectRatio = true });
         using var pixels = small.GetPixels();
-        var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException("이미지를 읽지 못했습니다.");
+        var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException(Loc.Get("img.readFail"));
         return Normalize(rgb);
     }
 
     internal static float[] Normalize(byte[] rgb)
     {
         int n = Side * Side;
-        if (rgb.Length < n * 3) throw new ConversionException("이미지를 읽지 못했습니다.");
+        if (rgb.Length < n * 3) throw new ConversionException(Loc.Get("img.readFail"));
         float max = 1;
         for (int i = 0; i < n * 3; i++) if (rgb[i] > max) max = rgb[i];
         ReadOnlySpan<float> mean = [0.485f, 0.456f, 0.406f];
@@ -135,11 +135,11 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
     /// <summary>The model's answer, stretched to 0-255 (its own lowest value becomes 0, its highest 255).</summary>
     internal static byte[] ToMask(float[] output)
     {
-        if (output.Length < Side * Side) throw new ConversionException("배경 지우기 모델의 결과가 올바르지 않습니다.");
+        if (output.Length < Side * Side) throw new ConversionException(Loc.Get("bg.badOutput"));
         float lo = float.MaxValue, hi = float.MinValue;
         for (int i = 0; i < Side * Side; i++)
         {
-            if (float.IsNaN(output[i])) throw new ConversionException("배경 지우기 모델의 결과가 올바르지 않습니다.");
+            if (float.IsNaN(output[i])) throw new ConversionException(Loc.Get("bg.badOutput"));
             lo = Math.Min(lo, output[i]);
             hi = Math.Max(hi, output[i]);
         }
@@ -157,7 +157,7 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
             var path = ModelPath;
             if (session is not null && sessionPath == path) return session;
             if (!IsPlausible(path)) Download(path, ct);
-            BackgroundRemover.Say("배경 지우기 모델을 불러오는 중");
+            BackgroundRemover.Say(Loc.Get("bg.loading"));
             try
             {
                 session?.Dispose();
@@ -169,14 +169,14 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
             {
                 // A damaged download: remove it so the next try fetches it again.
                 try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                throw new ConversionException("배경 지우기 모델 파일을 열지 못했습니다. 다시 시도하면 새로 내려받습니다.", ex);
+                throw new ConversionException(Loc.Get("bg.openFail"), ex);
             }
         }
     }
 
     static void Download(string path, CancellationToken ct)
     {
-        BackgroundRemover.Say("배경 지우기 모델을 내려받는 중입니다 (약 5MB, 처음 한 번만)");
+        BackgroundRemover.Say(Loc.Get("bg.downloading"));
         var part = path + ".part";
         try
         {
@@ -190,13 +190,13 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
                 using var dst = new FileStream(part, FileMode.Create, FileAccess.Write);
                 src.CopyTo(dst);
             }
-            if (!IsPlausible(part)) throw new ConversionException("내려받은 배경 지우기 모델 파일이 올바르지 않습니다.");
+            if (!IsPlausible(part)) throw new ConversionException(Loc.Get("bg.badFile"));
             File.Move(part, path, overwrite: true);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException)
         {
             if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-            throw new ConversionException("배경 지우기 모델을 내려받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.", ex);
+            throw new ConversionException(Loc.Get("bg.downloadFail"), ex);
         }
         finally
         {

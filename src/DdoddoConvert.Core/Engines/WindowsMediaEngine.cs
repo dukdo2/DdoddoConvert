@@ -36,7 +36,7 @@ public sealed class WindowsMediaEngine : IEngine
     {
         var src = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(input));
         if (from.Category == Category.Video && to.Category == Category.Audio && !await HasSound(src))
-            throw new ConversionException("이 영상에는 소리가 없어 음원으로 바꿀 수 없습니다.");
+            throw new ConversionException(Loc.Get("media.noAudio"));
         var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(output))!);
         var dst = await folder.CreateFileAsync(Path.GetFileName(output), CreationCollisionOption.FailIfExists);
 
@@ -56,9 +56,9 @@ public sealed class WindowsMediaEngine : IEngine
         if (!prepared.CanTranscode)
             throw new ConversionException(prepared.FailureReason switch
             {
-                TranscodeFailureReason.CodecNotFound => "이 PC의 윈도우에 이 파일을 읽을 코덱이 없습니다. (ffmpeg를 함께 두면 바꿀 수 있습니다)",
-                TranscodeFailureReason.InvalidProfile => "이 조합은 윈도우 내장 변환으로 만들 수 없습니다.",
-                _ => "파일을 읽지 못했습니다. 손상되었거나 지원하지 않는 내용입니다.",
+                TranscodeFailureReason.CodecNotFound => Loc.Get("media.noCodec"),
+                TranscodeFailureReason.InvalidProfile => Loc.Get("media.badProfile"),
+                _ => Loc.Get("media.readFail"),
             });
         var p = new Progress<double>(v => progress?.Report(v / 100.0));
         try
@@ -67,7 +67,7 @@ public sealed class WindowsMediaEngine : IEngine
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            throw new ConversionException("변환 중 오류가 났습니다. 파일이 손상되었을 수 있습니다.", ex);
+            throw new ConversionException(Loc.Get("media.convertFail"), ex);
         }
         return null;
     }
@@ -127,15 +127,15 @@ public sealed class WindowsMediaEngine : IEngine
             var file = await StorageFile.GetFileFromPathAsync(Path.GetFullPath(output));
             var props = await MediaEncodingProfile.CreateFromFileAsync(file);
             bool ok = to.Category == Category.Video ? props.Video is not null : props.Audio is not null;
-            if (!ok) throw new ConversionException("만든 파일에 " + (to.Category == Category.Video ? "영상이" : "소리가") + " 없습니다.");
+            if (!ok) throw new ConversionException(Loc.Get(to.Category == Category.Video ? "media.noVideoOut" : "media.noAudioOut"));
             length = to.Category == Category.Video
                 ? (await file.Properties.GetVideoPropertiesAsync()).Duration
                 : (await file.Properties.GetMusicPropertiesAsync()).Duration;
         }
         catch (ConversionException) { throw; }
-        catch (Exception ex) { throw new ConversionException("만든 파일을 다시 열지 못했습니다.", ex); }
+        catch (Exception ex) { throw new ConversionException(Loc.Get("media.reopenFail"), ex); }
         if (length <= TimeSpan.Zero && new FileInfo(output).Length < 1024)
-            throw new ConversionException("만든 파일의 길이가 0입니다.");
+            throw new ConversionException(Loc.Get("media.zeroLength"));
     }
 }
 

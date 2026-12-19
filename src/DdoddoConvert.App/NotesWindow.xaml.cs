@@ -21,7 +21,7 @@ public partial class NotesWindow : Window
 
     public static void ShowInstalled(Window? owner, IReadOnlyList<ReleaseInfo> releases)
     {
-        var w = new NotesWindow { Title = $"{releases[0].Version.Display}에서 바뀐 점" };
+        var w = new NotesWindow { Title = SR.Get("notes.title", releases[0].Version.Display) };
         if (owner is { IsVisible: true }) w.Owner = owner;
         else { w.WindowStartupLocation = WindowStartupLocation.CenterScreen; w.ShowInTaskbar = true; }
 
@@ -33,7 +33,7 @@ public partial class NotesWindow : Window
                 var head = new TextBlock { Margin = new Thickness(0, w.Notes.Children.Count == 0 ? 0 : 10, 0, 2) };
                 head.Inlines.Add(new Run(r.Version.Display) { FontWeight = FontWeights.SemiBold });
                 if (r.Published is { } p)
-                    head.Inlines.Add(new Run("  " + p.ToLocalTime().ToString("yyyy년 M월 d일")) { Foreground = (Brush)Application.Current.Resources["Muted"], FontSize = 12 });
+                    head.Inlines.Add(new Run("  " + p.ToLocalTime().ToString(SR.Get("notes.dateFormat"), Core.Loc.Culture)) { Foreground = (Brush)Application.Current.Resources["Muted"], FontSize = 12 });
                 w.Notes.Children.Add(head);
             }
             AddMarkdown(w.Notes, UpdateService.ChangesSection(r.Notes));

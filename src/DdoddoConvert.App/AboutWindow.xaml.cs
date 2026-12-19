@@ -27,10 +27,10 @@ public partial class AboutWindow : Window
         InitializeComponent();
         ThemeManager.Attach(this);
         this.check = check;
-        VersionText.Text = $"버전 {AppVersion.Current.Display} · 확장자를 안전하게 바꾸는 파일 변환 프로그램";
+        VersionText.Text = SR.Get("about.version", AppVersion.Current.Display);
         UpdateNote.Text = UpdateService.IsInstalledCopy
-            ? "새 버전이 나오면 자동으로 받아 두고, 창 위쪽 알림에서 한 번 눌러 설치합니다."
-            : "압축 파일로 받은 프로그램입니다. 새 버전이 나오면 창 위쪽에 알림이 뜨고, 받으러 가기를 누르면 내려받는 곳이 열립니다.";
+            ? SR.Get("about.updateInstalled")
+            : SR.Get("about.updateZip");
         KakaoButton.Visibility = SupportLinks.KakaoPay is null ? Visibility.Collapsed : Visibility.Visible;
         SponsorsButton.Visibility = SupportLinks.GitHubSponsors is null ? Visibility.Collapsed : Visibility.Visible;
         SupportBox.Visibility = SupportLinks.Any ? Visibility.Visible : Visibility.Collapsed;
@@ -52,7 +52,7 @@ public partial class AboutWindow : Window
     {
         if (check is null) return;
         CheckButton.IsEnabled = false;
-        CheckResult.Text = "확인하는 중...";
+        CheckResult.Text = SR.Get("about.checkingNow");
         CheckResult.Text = await check();
         CheckButton.IsEnabled = true;
     }
@@ -70,10 +70,10 @@ public partial class AboutWindow : Window
 
     void Report_Click(object sender, RoutedEventArgs e)
     {
-        var body = "어떤 파일을 어떤 형식으로 바꾸려 했는지 적어 주세요.\n\n";
+        var body = SR.Get("about.mailBody");
         if (ErrorLog.FilePath is { } log && File.Exists(log))
-            body += $"오류 기록 파일을 첨부해 주시면 원인을 찾는 데 도움이 됩니다. (파일 이름이 들어 있으니 확인 후 보내 주세요)\n{log}\n";
-        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString($"[또또변환기 {AppVersion.Current}] 문제 신고")}&body={Uri.EscapeDataString(body)}");
+            body += SR.Get("about.mailLog", log);
+        OpenUrl($"mailto:{ReportMail}?subject={Uri.EscapeDataString(SR.Get("about.mailSubject", AppVersion.Current))}&body={Uri.EscapeDataString(body)}");
     }
 
     void Log_Click(object sender, RoutedEventArgs e)
@@ -81,7 +81,7 @@ public partial class AboutWindow : Window
         if (ErrorLog.FilePath is { } log && File.Exists(log))
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{log}\"") { UseShellExecute = true });
         else
-            MessageBox.Show(this, "아직 기록된 오류가 없습니다.", "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, SR.Get("about.noLog"), SR.Get("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ---------- Explorer right-click menu ----------
@@ -111,7 +111,7 @@ public partial class AboutWindow : Window
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or IOException)
         {
             ErrorLog.Write("탐색기 메뉴 설정", ex);
-            MessageBox.Show(this, "탐색기 메뉴를 바꾸지 못했습니다.", "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, SR.Get("about.shellFail"), SR.Get("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
             ShowShellMenuState();
         }
     }
@@ -133,7 +133,7 @@ public partial class AboutWindow : Window
         ShareToastText.Foreground = new System.Windows.Media.SolidColorBrush(text);
         ShareToastIcon.Text = ok ? "✓" : "✕";
         ShareToastIcon.Foreground = new System.Windows.Media.SolidColorBrush(icon);
-        ShareToastText.Text = ok ? "링크를 복사했어요" : "복사하지 못했어요";
+        ShareToastText.Text = SR.Get(ok ? "about.copied" : "about.copyFail");
         ShareToast.Visibility = Visibility.Visible;
 
         static System.Windows.Media.Animation.LinearDoubleKeyFrame Key(double value, double ms) => new(value, TimeSpan.FromMilliseconds(ms));
@@ -194,7 +194,7 @@ public partial class AboutWindow : Window
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "링크를 열 프로그램이 없습니다.\n" + url, "또또변환기", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, SR.Get("about.noHandler") + url, SR.Get("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

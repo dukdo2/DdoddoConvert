@@ -23,20 +23,20 @@ public static class FormatDetector
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists) return new(path, null, named, "파일을 찾을 수 없습니다.");
-            if (info.Length == 0) return new(path, null, named, "빈 파일입니다.");
+            if (!info.Exists) return new(path, null, named, Loc.Get("file.notFound"));
+            if (info.Length == 0) return new(path, null, named, Loc.Get("file.empty"));
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             head = new byte[Math.Min(64 * 1024, info.Length)];
             fs.ReadExactly(head);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(path, null, named, "파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.");
+            return new(path, null, named, Loc.Get("msg.fileInUse"));
         }
 
         string? id = Sniff(head, path, named);
         var real = id is null ? named : FormatCatalog.Get(id);
-        if (real is null) return new(path, null, null, "지원하지 않는 형식입니다.");
+        if (real is null) return new(path, null, null, Loc.Get("file.unsupported"));
         return new(path, real, named, null);
     }
 

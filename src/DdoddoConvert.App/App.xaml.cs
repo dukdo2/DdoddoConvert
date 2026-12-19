@@ -26,14 +26,16 @@ public partial class App : Application
             return;
         }
         ErrorLog.Folder = Path.Combine(StateFolder, "logs");
-        // Colours first: the windows pick up the brushes when they are made.
-        ThemeManager.Start(AppSettings.Load(Path.Combine(StateFolder, "settings.json")).ThemeMode);
+        // Language and colours first: the windows pick up the texts and brushes when they are made.
+        var saved = AppSettings.Load(Path.Combine(StateFolder, "settings.json"));
+        Loc.Set(saved.Language);
+        ThemeManager.Start(saved.ThemeMode);
         // Anything not handled elsewhere: write it down and keep the program open where possible.
         DispatcherUnhandledException += (_, args) =>
         {
             ErrorLog.Write("처리하지 못한 오류 (화면)", args.Exception);
-            MessageBox.Show("예상하지 못한 오류가 났습니다. 같은 일이 반복되면 [정보] → [문제 신고]로 알려 주세요.\n\n" + args.Exception.Message,
-                "또또변환기", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(SR.Get("app.unexpected") + args.Exception.Message,
+                SR.Get("app.name"), MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>

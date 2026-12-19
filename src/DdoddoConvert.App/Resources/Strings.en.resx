@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="about.checkNow" xml:space="preserve"><value>Check now</value></data>
+  <data name="about.checkingNow" xml:space="preserve"><value>Checking...</value></data>
+  <data name="about.copied" xml:space="preserve"><value>Link copied</value></data>
+  <data name="about.copyFail" xml:space="preserve"><value>Could not copy</value></data>
+  <data name="about.explorer" xml:space="preserve"><value>File Explorer</value></data>
+  <data name="about.kakao" xml:space="preserve"><value>Donate with KakaoPay</value></data>
+  <data name="about.license" xml:space="preserve"><value>License</value></data>
+  <data name="about.log" xml:space="preserve"><value>Error log</value></data>
+  <data name="about.logTip" xml:space="preserve"><value>A file listing why conversions failed (it stays on this PC)</value></data>
+  <data name="about.mailBody" xml:space="preserve"><value>Please describe which file you tried to convert, and to which format.
+
+</value></data>
+  <data name="about.mailLog" xml:space="preserve"><value>Attaching the error log helps find the cause. (It contains file names, so please check it before sending.)
+{0}
+</value></data>
+  <data name="about.mailSubject" xml:space="preserve"><value>[DdoddoConvert {0}] Problem report</value></data>
+  <data name="about.more" xml:space="preserve"><value>More programs</value></data>
+  <data name="about.noHandler" xml:space="preserve"><value>There is no program to open the link.
+</value></data>
+  <data name="about.noLog" xml:space="preserve"><value>No errors have been recorded yet.</value></data>
+  <data name="about.repo" xml:space="preserve"><value>GitHub repository</value></data>
+  <data name="about.report" xml:space="preserve"><value>Report a problem (email)</value></data>
+  <data name="about.share" xml:space="preserve"><value>Share</value></data>
+  <data name="about.shareTip" xml:space="preserve"><value>Copies the link to download the installer</value></data>
+  <data name="about.shellFail" xml:space="preserve"><value>Could not change the Explorer menu.</value></data>
+  <data name="about.shellMenu" xml:space="preserve"><value>Add 'Convert with DdoddoConvert' to the file right-click menu</value></data>
+  <data name="about.shellNote" xml:space="preserve"><value>Applies to this account only, without administrator rights. On Windows 11 it appears under 'Show more options'.</value></data>
+  <data name="about.supportText" xml:space="preserve"><value>If it helped you, please support it with a donation.</value></data>
+  <data name="about.title" xml:space="preserve"><value>About DdoddoConvert</value></data>
+  <data name="about.update" xml:space="preserve"><value>Updates</value></data>
+  <data name="about.updateInstalled" xml:space="preserve"><value>When a new version comes out, it is downloaded automatically, and you install it with one click from the notice at the top of the window.</value></data>
+  <data name="about.updateZip" xml:space="preserve"><value>This copy came from a zip file. When a new version comes out, a notice appears at the top of the window, and Download opens the download page.</value></data>
+  <data name="about.version" xml:space="preserve"><value>Version {0} · A file converter that rebuilds the file, not just the extension</value></data>
+  <data name="app.name" xml:space="preserve"><value>DdoddoConvert</value></data>
+  <data name="app.nameBeta" xml:space="preserve"><value>DdoddoConvert (beta)</value></data>
+  <data name="app.unexpected" xml:space="preserve"><value>An unexpected error occurred. If it keeps happening, report it from [About] → [Report a problem (email)].
+
+</value></data>
+  <data name="bg.firstTime" xml:space="preserve"><value>The model file (about 5 MB) is downloaded once. An internet connection is needed.</value></data>
+  <data name="bg.noAlpha" xml:space="preserve"><value>{0} cannot hold transparency. Choose PNG or WEBP.</value></data>
+  <data name="bg.saved" xml:space="preserve"><value>It is saved in a format that holds transparency (PNG, WEBP, ...).</value></data>
+  <data name="cat.audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="cat.document" xml:space="preserve"><value>Documents</value></data>
+  <data name="cat.image" xml:space="preserve"><value>Images</value></data>
+  <data name="cat.video" xml:space="preserve"><value>Video</value></data>
+  <data name="chip.sameFormat" xml:space="preserve"><value>Files already in this format only get their extension corrected, or are skipped.</value></data>
+  <data name="cross.document" xml:space="preserve"><value>As images</value></data>
+  <data name="cross.image" xml:space="preserve"><value>As documents</value></data>
+  <data name="cross.video" xml:space="preserve"><value>Sound only</value></data>
+  <data name="dlg.andMore" xml:space="preserve"><value>
+and {0} more</value></data>
+  <data name="dlg.cannotWrite" xml:space="preserve"><value>{0}
+{1}
+
+Choose [Other folder] to change where files are saved.</value></data>
+  <data name="dlg.closeBusy" xml:space="preserve"><value>Conversion is still running. Stop it and close?</value></data>
+  <data name="dlg.filterAll" xml:space="preserve"><value>All supported files</value></data>
+  <data name="dlg.filterEvery" xml:space="preserve"><value>All files</value></data>
+  <data name="dlg.notAdded" xml:space="preserve"><value>These files were not added:</value></data>
+  <data name="dlg.otherKind" xml:space="preserve"><value>Only one kind of file can be converted at a time. Only the {0} files chosen first were added; these were not:</value></data>
+  <data name="dlg.pickFiles" xml:space="preserve"><value>Choose files to convert</value></data>
+  <data name="dlg.pickFolder" xml:space="preserve"><value>Choose a folder to save to</value></data>
+  <data name="dlg.presetName" xml:space="preserve"><value>Preset name</value></data>
+  <data name="dlg.presetTitle" xml:space="preserve"><value>Save preset</value></data>
+  <data name="dlg.save" xml:space="preserve"><value>Save</value></data>
+  <data name="dlg.spaceLine" xml:space="preserve"><value>{0} free space {1}, space that may be needed about {2}</value></data>
+  <data name="dlg.spaceWarn" xml:space="preserve"><value>The drive you are saving to may run out of space.
+{0}
+
+Convert anyway?</value></data>
+  <data name="empty.needOffice" xml:space="preserve"><value>Converting documents needs Microsoft Office (Word, Excel, PowerPoint) installed on this PC.</value></data>
+  <data name="empty.noCommon" xml:space="preserve"><value>There is no format that all these files can be converted to.</value></data>
+  <data name="empty.noFiles" xml:space="preserve"><value>The formats you can choose appear when you add files.</value></data>
+  <data name="hint.auto" xml:space="preserve"><value>The kind is set automatically when you add files.</value></data>
+  <data name="hint.kind" xml:space="preserve"><value>These are {0} files.</value></data>
+  <data name="hint.mixedDocs" xml:space="preserve"><value>These are document files. Word, Excel and PowerPoint files are mixed, so only formats that work for all are shown.</value></data>
+  <data name="hint.noFfmpeg" xml:space="preserve"><value>These are {0} files. Formats that Windows can convert on its own are shown.</value></data>
+  <data name="main.about" xml:space="preserve"><value>About</value></data>
+  <data name="main.aboutTip" xml:space="preserve"><value>Version, updates, license</value></data>
+  <data name="main.addFiles" xml:space="preserve"><value>Add files</value></data>
+  <data name="main.browse" xml:space="preserve"><value>Browse</value></data>
+  <data name="main.cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="main.clearAll" xml:space="preserve"><value>Clear all</value></data>
+  <data name="main.close" xml:space="preserve"><value>Close</value></data>
+  <data name="main.combinePdf" xml:space="preserve"><value>Combine into one PDF file (in file name order)</value></data>
+  <data name="main.convert" xml:space="preserve"><value>Convert</value></data>
+  <data name="main.delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="main.dropHere" xml:space="preserve"><value>Drop your files here</value></data>
+  <data name="main.dropHint" xml:space="preserve"><value>Images, audio, video and documents (including Hangul HWP) · whole folders work too</value></data>
+  <data name="main.fit" xml:space="preserve"><value>Fit</value></data>
+  <data name="main.fitPage" xml:space="preserve"><value>Each sheet on one page</value></data>
+  <data name="main.fitWidth" xml:space="preserve"><value>All columns on one page width</value></data>
+  <data name="main.keep" xml:space="preserve"><value>As original</value></data>
+  <data name="main.keepFolders" xml:space="preserve"><value>Keep the subfolder structure of dropped folders</value></data>
+  <data name="main.landscape" xml:space="preserve"><value>Landscape</value></data>
+  <data name="main.langEnglish" xml:space="preserve"><value>Language · English</value></data>
+  <data name="main.langKorean" xml:space="preserve"><value>Language · 한국어</value></data>
+  <data name="main.langSystem" xml:space="preserve"><value>Language · System</value></data>
+  <data name="main.langTip" xml:space="preserve"><value>Language: follow Windows, or always Korean or English</value></data>
+  <data name="main.later" xml:space="preserve"><value>Later</value></data>
+  <data name="main.letter" xml:space="preserve"><value>Letter</value></data>
+  <data name="main.longSide1280" xml:space="preserve"><value>Longest side 1280 px</value></data>
+  <data name="main.longSide1920" xml:space="preserve"><value>Longest side 1920 px</value></data>
+  <data name="main.longSide2560" xml:space="preserve"><value>Longest side 2560 px</value></data>
+  <data name="main.longSide3840" xml:space="preserve"><value>Longest side 3840 px</value></data>
+  <data name="main.longSide800" xml:space="preserve"><value>Longest side 800 px</value></data>
+  <data name="main.openFolder" xml:space="preserve"><value>Open folder</value></data>
+  <data name="main.openWhenDone" xml:space="preserve"><value>Open the folder when finished</value></data>
+  <data name="main.orientation" xml:space="preserve"><value>Orientation</value></data>
+  <data name="main.originalSafe" xml:space="preserve"><value>Original files stay untouched; new files are created. If the name exists, a number is added.</value></data>
+  <data name="main.otherFolder" xml:space="preserve"><value>Other folder</value></data>
+  <data name="main.pagesExample" xml:space="preserve"><value>e.g. 1-3, 5</value></data>
+  <data name="main.pagesToTake" xml:space="preserve"><value>Pages to extract</value></data>
+  <data name="main.paper" xml:space="preserve"><value>Paper</value></data>
+  <data name="main.pdfTools" xml:space="preserve"><value>PDF tools</value></data>
+  <data name="main.pickKind" xml:space="preserve"><value>Choose files of this kind</value></data>
+  <data name="main.portrait" xml:space="preserve"><value>Portrait</value></data>
+  <data name="main.preset" xml:space="preserve"><value>Preset</value></data>
+  <data name="main.presetDeleteTip" xml:space="preserve"><value>Deletes a preset you saved.</value></data>
+  <data name="main.presetSave" xml:space="preserve"><value>Save current settings</value></data>
+  <data name="main.presetSaveTip" xml:space="preserve"><value>Saves the format and options you chose now under a name.</value></data>
+  <data name="main.presetTip" xml:space="preserve"><value>Pick a saved format and options to apply them at once.</value></data>
+  <data name="main.qHigh" xml:space="preserve"><value>High quality (92)</value></data>
+  <data name="main.qNormal" xml:space="preserve"><value>Balanced (82)</value></data>
+  <data name="main.qSmall" xml:space="preserve"><value>Smaller file (68)</value></data>
+  <data name="main.quality" xml:space="preserve"><value>Quality</value></data>
+  <data name="main.remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="main.removeBg" xml:space="preserve"><value>Remove background</value></data>
+  <data name="main.removeBgTip" xml:space="preserve"><value>Keeps only the subject of the photo and makes the background transparent. It runs on this PC and downloads a small model file (about 5 MB) the first time. Save to a format that supports transparency, such as PNG or WEBP.</value></data>
+  <data name="main.removeTip" xml:space="preserve"><value>Remove from the list (the file is not deleted)</value></data>
+  <data name="main.sameFolder" xml:space="preserve"><value>Same folder as the original</value></data>
+  <data name="main.saveTo" xml:space="preserve"><value>Save to</value></data>
+  <data name="main.size" xml:space="preserve"><value>Size</value></data>
+  <data name="main.sizeOriginal" xml:space="preserve"><value>Original size</value></data>
+  <data name="main.stripMeta" xml:space="preserve"><value>Remove location and camera info</value></data>
+  <data name="main.stripMetaTip" xml:space="preserve"><value>Removes hidden information in the photo, such as where it was taken (GPS), the date and the camera model. The photo's orientation is applied to the picture, so it looks the same.</value></data>
+  <data name="main.support" xml:space="preserve"><value>Support</value></data>
+  <data name="main.supportTip" xml:space="preserve"><value>Support DdoddoConvert</value></data>
+  <data name="main.targetHeading" xml:space="preserve"><value>Convert to</value></data>
+  <data name="main.themeDark" xml:space="preserve"><value>Theme · Dark</value></data>
+  <data name="main.themeLight" xml:space="preserve"><value>Theme · Light</value></data>
+  <data name="main.themeSystem" xml:space="preserve"><value>Theme · System</value></data>
+  <data name="main.themeTip" xml:space="preserve"><value>Window colours: follow Windows, or always light or dark</value></data>
+  <data name="main.version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="main.video480" xml:space="preserve"><value>Very small (480 px tall)</value></data>
+  <data name="main.video720" xml:space="preserve"><value>Small (720 px tall)</value></data>
+  <data name="main.videoSize" xml:space="preserve"><value>Video size</value></data>
+  <data name="note.combine" xml:space="preserve"><value>Puts {0} pictures into one PDF in file name order. Each picture becomes one page.</value></data>
+  <data name="note.extract" xml:space="preserve"><value>Collects only the pages you enter, in that order, into a new PDF.</value></data>
+  <data name="note.extractMany" xml:space="preserve"><value> The same pages are taken from each PDF.</value></data>
+  <data name="note.merge" xml:space="preserve"><value>Joins {0} PDFs in file name order into a single file.</value></data>
+  <data name="note.split" xml:space="preserve"><value>Creates one PDF per page. The page number (-1, -2...) is added to the name.</value></data>
+  <data name="notes.caption" xml:space="preserve"><value>What's new</value></data>
+  <data name="notes.dateFormat" xml:space="preserve"><value>MMMM d, yyyy</value></data>
+  <data name="notes.ok" xml:space="preserve"><value>OK</value></data>
+  <data name="notes.title" xml:space="preserve"><value>What's new in {0}</value></data>
+  <data name="preset.deleted" xml:space="preserve"><value>Deleted the preset '{0}'.</value></data>
+  <data name="preset.mine" xml:space="preserve"><value>My settings · {0}</value></data>
+  <data name="preset.mineSuffix" xml:space="preserve"><value> (mine)</value></data>
+  <data name="preset.optionsOnly" xml:space="preserve"><value>The format of '{0}' cannot be used for these files, so only its options were applied.</value></data>
+  <data name="preset.pick" xml:space="preserve"><value>Choose a preset</value></data>
+  <data name="preset.recommended" xml:space="preserve"><value>Suggested · {0}</value></data>
+  <data name="preset.saved" xml:space="preserve"><value>Saved the preset '{0}'.</value></data>
+  <data name="row.docKind" xml:space="preserve"><value>Document · {0} · {1}</value></data>
+  <data name="row.mismatch" xml:space="preserve"><value>Named {0}, but it is actually {1}</value></data>
+  <data name="st.addingToPdf" xml:space="preserve"><value>Adding to the PDF</value></data>
+  <data name="st.cancelledSummary" xml:space="preserve"><value>Cancelled. {0} done</value></data>
+  <data name="st.cancelling" xml:space="preserve"><value>Cancelling... (it stops when the file being converted is finished)</value></data>
+  <data name="st.combineDone" xml:space="preserve"><value>Done: {0} ({1} pages)</value></data>
+  <data name="st.combined" xml:space="preserve"><value>Added to the PDF: {0}</value></data>
+  <data name="st.combining" xml:space="preserve"><value>Combining {0} pictures into a PDF</value></data>
+  <data name="st.converting" xml:space="preserve"><value>Converting</value></data>
+  <data name="st.doneAll" xml:space="preserve"><value>{0} done</value></data>
+  <data name="st.doneFail" xml:space="preserve"><value>{0} done, {1} could not be converted</value></data>
+  <data name="st.doneFailPdf" xml:space="preserve"><value>{0} done, {1} failed</value></data>
+  <data name="st.etaHours" xml:space="preserve"><value>About {0:0.#} h left</value></data>
+  <data name="st.etaMinutes" xml:space="preserve"><value>About {0} min left</value></data>
+  <data name="st.etaSeconds" xml:space="preserve"><value>About {0} s left</value></data>
+  <data name="st.extracting" xml:space="preserve"><value>Extracting</value></data>
+  <data name="st.merged" xml:space="preserve"><value>Merged: {0}</value></data>
+  <data name="st.merging" xml:space="preserve"><value>Merging {0} PDFs</value></data>
+  <data name="st.progress" xml:space="preserve"><value>{0}/{1} done  ·  {2}</value></data>
+  <data name="st.progressShort" xml:space="preserve"><value>{0}/{1} done</value></data>
+  <data name="st.splitting" xml:space="preserve"><value>Splitting</value></data>
+  <data name="st.waiting" xml:space="preserve"><value>Waiting</value></data>
+  <data name="status.count" xml:space="preserve"><value>{0} files</value></data>
+  <data name="status.folderAdded" xml:space="preserve"><value>Added {1} {0} files from the folder.</value></data>
+  <data name="status.folderSkipped" xml:space="preserve"><value> {0} files of another kind, or that cannot be converted, were not added.</value></data>
+  <data name="status.switched" xml:space="preserve"><value>Switched to {0} files. The {2} earlier {1} files were removed from the list.</value></data>
+  <data name="status.truncated" xml:space="preserve"><value>There are many files, so only the first {0:N0} were examined.</value></data>
+  <data name="tool.extract" xml:space="preserve"><value>Extract pages</value></data>
+  <data name="tool.extractTip" xml:space="preserve"><value>Collects only the pages you enter into a new PDF.</value></data>
+  <data name="tool.merge" xml:space="preserve"><value>Merge into one PDF</value></data>
+  <data name="tool.mergeTip" xml:space="preserve"><value>Joins the PDFs in file name order into a single file.</value></data>
+  <data name="tool.split" xml:space="preserve"><value>Split into pages</value></data>
+  <data name="tool.splitTip" xml:space="preserve"><value>Splits it so that each page becomes its own PDF.</value></data>
+  <data name="upd.busy" xml:space="preserve"><value>You cannot update while converting. Press it again when it is finished.</value></data>
+  <data name="upd.checking" xml:space="preserve"><value>Already checking.</value></data>
+  <data name="upd.download" xml:space="preserve"><value>Download</value></data>
+  <data name="upd.installNow" xml:space="preserve"><value>Update now</value></data>
+  <data name="upd.latest" xml:space="preserve"><value>You have the latest version. ({0})</value></data>
+  <data name="upd.newBanner" xml:space="preserve"><value>Version {0} is available.</value></data>
+  <data name="upd.newInfo" xml:space="preserve"><value>Version {0} is available. See the notice at the top of the window.</value></data>
+  <data name="upd.notesFail" xml:space="preserve"><value>Could not load what changed. Check your internet connection.</value></data>
+  <data name="upd.readyBanner" xml:space="preserve"><value>Version {0} has been downloaded. Updating closes the program for a moment and opens it again.</value></data>
+  <data name="upd.readyInfo" xml:space="preserve"><value>Version {0} has been downloaded. You can update from the notice at the top of the window.</value></data>
+  <data name="upd.seeChanges" xml:space="preserve"><value>See what's new</value></data>
+  <data name="upd.startFail" xml:space="preserve"><value>Could not start the update. It will be tried again next time.</value></data>
+  <data name="upd.updated" xml:space="preserve"><value>Updated DdoddoConvert to {0}.</value></data>
+</root>

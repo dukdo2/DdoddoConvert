@@ -4,6 +4,11 @@ namespace DdoddoConvert.Core;
 
 public sealed record ConversionResult(string Input, string? Output, bool Success, string Message)
 {
+    /// <summary>Nothing to do (already in that format, a one-page PDF): shown quietly, not logged as an error.</summary>
+    public bool Skipped { get; init; }
+    /// <summary>Stopped by the person.</summary>
+    public bool Cancelled { get; init; }
+
     /// <summary>Every file written (several when each page of a document became a picture).</summary>
     public IReadOnlyList<string> Outputs { get; init; } = Output is null ? [] : [Output];
 }
@@ -127,24 +132,24 @@ public sealed class Converter
     /// <summary>Things worth knowing before converting, e.g. "only the first sheet is kept".</summary>
     public static string? NoteFor(FileFormat from, FileFormat to) => (from.Id, to.Id) switch
     {
-        _ when from.Family == DocFamily.Hangul => "한글 문서의 글·표·그림과 글자·문단 모양(글꼴, 크기, 굵게, 색, 정렬, 들여쓰기)을 옮깁니다. 머리말·쪽 번호처럼 일부 모양은 원본과 다를 수 있습니다.",
-        _ when from.Category == Category.Video && to.Id == "gif" => $"앞부분 {FfmpegEngine.MaxGifSeconds}초까지, 초당 12장으로 움직이는 GIF를 만듭니다. 크기를 고르지 않으면 세로 480픽셀로 줄입니다.",
-        _ when from.Category == Category.Video && to.Category == Category.Audio => "영상의 소리만 뽑아 음원 파일로 만듭니다. 소리가 없는 영상은 바꿀 수 없습니다.",
-        (_, "csv") when from.Family == DocFamily.Excel => "CSV에는 첫 번째 시트의 값만 저장됩니다.",
-        (_, "jpg" or "png") when from.Category == Category.Document => "한 쪽마다 그림 파일이 하나씩 만들어집니다. 여러 쪽이면 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.",
-        (_, "pdf" or "docx") when from.Category == Category.Image => "그림 한 장이 문서 한 쪽에 들어갑니다.",
-        ("pdf", _) => "PDF를 Word 문서로 바꾸면 모양이 원본과 조금 달라질 수 있습니다.",
-        (_, "txt") => "텍스트 파일에는 글자만 남고 서식과 그림은 빠집니다.",
-        ("gif" or "webp", not ("gif" or "webp")) => "움직이는 그림이면 첫 장면만 저장됩니다.",
-        (_, "ico") => "아이콘은 정사각형으로 맞추고, 256픽셀보다 크면 줄여서 저장합니다.",
-        (_, "jpg" or "bmp") when from.Id is "png" or "webp" or "gif" or "tiff" or "ico" or "heic" or "avif" => "투명한 부분은 흰색으로 채워집니다.",
+        _ when from.Family == DocFamily.Hangul => Loc.Get("note.hangul"),
+        _ when from.Category == Category.Video && to.Id == "gif" => Loc.Get("note.videoGif", FfmpegEngine.MaxGifSeconds),
+        _ when from.Category == Category.Video && to.Category == Category.Audio => Loc.Get("note.videoAudio"),
+        (_, "csv") when from.Family == DocFamily.Excel => Loc.Get("note.csv"),
+        (_, "jpg" or "png") when from.Category == Category.Document => Loc.Get("note.docImages"),
+        (_, "pdf" or "docx") when from.Category == Category.Image => Loc.Get("note.imageDoc"),
+        ("pdf", _) => Loc.Get("note.pdfWord"),
+        (_, "txt") => Loc.Get("note.txt"),
+        ("gif" or "webp", not ("gif" or "webp")) => Loc.Get("note.animated"),
+        (_, "ico") => Loc.Get("note.ico"),
+        (_, "jpg" or "bmp") when from.Id is "png" or "webp" or "gif" or "tiff" or "ico" or "heic" or "avif" => Loc.Get("note.transparent"),
         _ => null,
     };
 
     // Office, the Windows media converter, the Windows PDF reader and the picture engine cannot use
     // paths of 260 characters or more, even where Windows itself allows them.
     internal const int MaxShortPath = 259;
-    internal const string LongPathMessage = "파일 경로가 너무 깁니다(260자 이상). 파일을 더 짧은 경로의 폴더로 옮기거나 [다른 폴더]에 저장해 주세요.";
+    internal static string LongPathMessage => Loc.Get("msg.longPath");
 
     public async Task<ConversionResult> ConvertAsync(string input, FileFormat from, FileFormat to, string? outputFolder,
         IProgress<double>? progress = null, CancellationToken ct = default)
@@ -152,7 +157,7 @@ public sealed class Converter
         using var reservations = new Reservations();
         var error = new System.Runtime.CompilerServices.StrongBox<Exception?>();
         var result = await ConvertCoreAsync(input, from, to, outputFolder, progress, error, ct);
-        if (!result.Success && result.Message != "취소했습니다." && !result.Message.StartsWith("이미 "))
+        if (!result.Success && !result.Cancelled && !result.Skipped)
             ErrorLog.Write($"{Path.GetFileName(input)} ({from.Id}, {SizeOf(input)}) -> {to.Id}: {result.Message}", error.Value);
         return result;
     }
@@ -172,7 +177,7 @@ public sealed class Converter
         if (from == to && !rewrite)
         {
             bool nameRight = to.Extensions.Contains(Path.GetExtension(input).TrimStart('.').ToLowerInvariant());
-            if (nameRight) return new(input, null, false, $"이미 {to.Name} 형식이라 건너뛰었습니다.");
+            if (nameRight) return new(input, null, false, Loc.Get("msg.skippedSame", to.Name)) { Skipped = true };
             // The content is already right, only the name was wrong: copy it under the right extension.
             try
             {
@@ -180,23 +185,23 @@ public sealed class Converter
                 Directory.CreateDirectory(dir);
                 var fixedPath = UniquePath(dir, Path.GetFileNameWithoutExtension(input), to.OutputExtension);
                 File.Copy(input, fixedPath, overwrite: false);
-                return new(input, fixedPath, true, "완료 (내용은 그대로, 확장자만 바로잡음)");
+                return new(input, fixedPath, true, Loc.Get("msg.doneFixedExt"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 lastError.Value = ex;
-                return new(input, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+                return new(input, null, false, Loc.Get("msg.cannotCreate"));
             }
         }
         var engine = EngineFor(from, to);
         if (engine is null)
             return new(input, null, false, from.Family == DocFamily.Hangul
-                ? $"한글 문서를 {to.Name}(으)로 바꾸려면 Microsoft Word가 필요합니다. DOCX나 TXT로는 바로 바꿀 수 있습니다."
+                ? Loc.Get("msg.hangulNeedsWord", to.Name)
                 : from.Category == Category.Document && !HasOffice(from.Family)
-                ? $"Microsoft {FormatCatalog.FamilyName(from.Family)}가 설치되어 있어야 이 문서를 바꿀 수 있습니다."
+                ? Loc.Get("msg.officeNeeded", FormatCatalog.FamilyName(from.Family))
                 : from.Category == Category.Video && to.Id == "gif"
-                ? "영상을 GIF로 바꾸려면 ffmpeg가 필요합니다. 프로그램 폴더의 ffmpeg 폴더에 ffmpeg.exe를 넣어 주세요."
-                : $"{from.Name}에서 {to.Name}(으)로는 바꿀 수 없습니다.");
+                ? Loc.Get("msg.ffmpegGif")
+                : Loc.Get("msg.cannotConvert", from.Name, to.Name));
 
         string folder = outputFolder ?? Path.GetDirectoryName(Path.GetFullPath(input))!;
         string output;
@@ -208,7 +213,7 @@ public sealed class Converter
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             lastError.Value = ex;
-            return new(input, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+            return new(input, null, false, Loc.Get("msg.cannotCreate"));
         }
         // Page files ("name-12.png") are a few characters longer than the planned name.
         int extra = from.Category == Category.Document && to.Category == Category.Image ? 6 : 0;
@@ -221,12 +226,12 @@ public sealed class Converter
             written = await engine.ConvertAsync(input, from, output, to, progress, ct) ?? [output];
             ct.ThrowIfCancellationRequested();
             foreach (var w in written) await engine.VerifyAsync(w, to, ct);
-            return new(input, written[0], true, written.Count > 1 ? $"완료 ({written.Count}쪽, 파일 {written.Count}개)" : "완료") { Outputs = written };
+            return new(input, written[0], true, written.Count > 1 ? Loc.Get("msg.donePagesFiles", written.Count) : Loc.Get("msg.done")) { Outputs = written };
         }
         catch (OperationCanceledException)
         {
             CleanUp(output, written);
-            return new(input, null, false, "취소했습니다.");
+            return new(input, null, false, Loc.Get("msg.cancelled")) { Cancelled = true };
         }
         catch (ConversionException ex)
         {
@@ -238,7 +243,7 @@ public sealed class Converter
         {
             CleanUp(output, written);
             lastError.Value = ex;
-            return new(input, null, false, "변환하지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")");
+            return new(input, null, false, Loc.Get("msg.failed", ex.GetType().Name, ex.Message));
         }
     }
 
@@ -249,7 +254,7 @@ public sealed class Converter
     public async Task<ConversionResult> CombineToPdfAsync(IReadOnlyList<(string Path, FileFormat Format)> pictures, string? outputFolder,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        if (pictures.Count == 0) return new("", null, false, "묶을 그림이 없습니다.");
+        if (pictures.Count == 0) return new("", null, false, Loc.Get("msg.noPictures"));
         var first = pictures[0].Path;
         if (pictures.FirstOrDefault(p => Path.GetFullPath(p.Path).Length > MaxShortPath).Path is { } tooLong)
             return new(tooLong, null, false, LongPathMessage + " (" + Path.GetFileName(tooLong) + ")");
@@ -259,31 +264,31 @@ public sealed class Converter
         {
             string folder = outputFolder ?? Path.GetDirectoryName(Path.GetFullPath(first))!;
             Directory.CreateDirectory(folder);
-            var name = Path.GetFileNameWithoutExtension(first) + (pictures.Count > 1 ? $" 외 {pictures.Count - 1}장" : "");
+            var name = Path.GetFileNameWithoutExtension(first) + (pictures.Count > 1 ? Loc.Get("msg.nameMorePictures", pictures.Count - 1) : "");
             output = UniquePath(folder, name, ".pdf");
             if (output.Length > MaxShortPath) return new(first, null, false, LongPathMessage);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ErrorLog.Write($"PDF 묶기 ({pictures.Count}장): 폴더에 쓸 수 없음", ex);
-            return new(first, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+            return new(first, null, false, Loc.Get("msg.cannotCreate"));
         }
         try
         {
             await ImagePdf.CombineAsync(pictures, output, progress, ct);
             ct.ThrowIfCancellationRequested();
             await ImagePdf.VerifyAsync(output, pictures.Count);
-            return new(first, output, true, $"완료 ({pictures.Count}쪽)");
+            return new(first, output, true, Loc.Get("msg.donePages", pictures.Count));
         }
         catch (OperationCanceledException)
         {
             TryDelete(output);
-            return new(first, null, false, "취소했습니다.");
+            return new(first, null, false, Loc.Get("msg.cancelled")) { Cancelled = true };
         }
         catch (Exception ex)
         {
             TryDelete(output);
-            var msg = ex is ConversionException ? ex.Message : "PDF로 묶지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")";
+            var msg = ex is ConversionException ? ex.Message : Loc.Get("msg.combineFail", ex.GetType().Name, ex.Message);
             ErrorLog.Write($"PDF 묶기 ({pictures.Count}장, 첫 파일 {Path.GetFileName(first)}): {msg}", ex);
             return new(first, null, false, msg);
         }
@@ -295,14 +300,14 @@ public sealed class Converter
     public Task<ConversionResult> MergePdfsAsync(IReadOnlyList<string> pdfs, string? outputFolder,
         IProgress<double>? progress = null, CancellationToken ct = default) =>
         PdfJobAsync(pdfs.Count == 0 ? "" : pdfs[0], outputFolder,
-            first => Path.GetFileNameWithoutExtension(first) + (pdfs.Count > 1 ? $" 외 {pdfs.Count - 1}개" : ""),
+            first => Path.GetFileNameWithoutExtension(first) + (pdfs.Count > 1 ? Loc.Get("msg.nameMorePdfs", pdfs.Count - 1) : ""),
             async output =>
             {
                 await PdfTools.MergeAsync(pdfs, output, progress, ct);
                 int pages = 0;
                 foreach (var f in pdfs) pages += PdfTools.PageCount(f);
                 await ImagePdf.VerifyAsync(output, pages);
-                return ([output], $"완료 ({pdfs.Count}개, {pages}쪽)");
+                return ([output], Loc.Get("msg.doneMerged", pdfs.Count, pages));
             }, $"PDF 합치기 ({pdfs.Count}개)", pdfs, ct);
 
     /// <summary>
@@ -319,21 +324,21 @@ public sealed class Converter
             ErrorLog.Write($"PDF 나누기 {Path.GetFileName(pdf)}: {ex.Message}", ex.InnerException);
             return Task.FromResult(new ConversionResult(pdf, null, false, ex.Message));
         }
-        catch (IOException) { return Task.FromResult(new ConversionResult(pdf, null, false, "파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.")); }
+        catch (IOException) { return Task.FromResult(new ConversionResult(pdf, null, false, Loc.Get("msg.fileInUse"))); }
         if (pages is not null)
         {
             var list = PdfTools.ParsePages(pages, count, out var error);
             if (list is null) return Task.FromResult(new ConversionResult(pdf, null, false, error!));
             var label = string.Join(",", pages.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)).Replace('~', '-');
-            return PdfJobAsync(pdf, outputFolder, first => $"{Path.GetFileNameWithoutExtension(first)} ({label}쪽)",
+            return PdfJobAsync(pdf, outputFolder, first => Loc.Get("msg.nameExtract", Path.GetFileNameWithoutExtension(first), label),
                 async output =>
                 {
                     await PdfTools.ExtractAsync(pdf, list, output, ct);
                     await ImagePdf.VerifyAsync(output, list.Count);
-                    return ([output], $"완료 ({list.Count}쪽)");
+                    return ([output], Loc.Get("msg.donePages", list.Count));
                 }, $"PDF 쪽 뽑기 {label}", [pdf], ct);
         }
-        if (count == 1) return Task.FromResult(new ConversionResult(pdf, null, false, "이미 한 쪽짜리 PDF라 나누지 않았습니다."));
+        if (count == 1) return Task.FromResult(new ConversionResult(pdf, null, false, Loc.Get("msg.alreadyOnePage")) { Skipped = true });
         return PdfJobAsync(pdf, outputFolder, first => Path.GetFileNameWithoutExtension(first),
             async output =>
             {
@@ -342,7 +347,7 @@ public sealed class Converter
                 var name = Path.GetFileNameWithoutExtension(output);
                 var written = await PdfTools.SplitAsync(pdf, (i, n) => UniquePath(folder, $"{name}-{i}", ".pdf"), progress, ct);
                 foreach (var w in written) await ImagePdf.VerifyAsync(w, 1);
-                return (written, $"완료 ({written.Count}쪽, 파일 {written.Count}개)");
+                return (written, Loc.Get("msg.donePagesFiles", written.Count));
             }, "PDF 쪽마다 나누기", [pdf], ct, reserveOnly: true);
     }
 
@@ -350,7 +355,7 @@ public sealed class Converter
         Func<string, Task<(IReadOnlyList<string> Written, string Message)>> work, string what, IReadOnlyList<string> inputs,
         CancellationToken ct, bool reserveOnly = false)
     {
-        if (inputs.Count == 0) return new("", null, false, "PDF가 없습니다.");
+        if (inputs.Count == 0) return new("", null, false, Loc.Get("msg.noPdf"));
         if (inputs.FirstOrDefault(p => Path.GetFullPath(p).Length > MaxShortPath) is { } tooLong)
             return new(tooLong, null, false, LongPathMessage + " (" + Path.GetFileName(tooLong) + ")");
         using var reservations = new Reservations();
@@ -365,7 +370,7 @@ public sealed class Converter
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ErrorLog.Write($"{what}: 폴더에 쓸 수 없음", ex);
-            return new(first, null, false, "저장할 폴더에 파일을 만들 수 없습니다.");
+            return new(first, null, false, Loc.Get("msg.cannotCreate"));
         }
         IReadOnlyList<string>? written = null;
         try
@@ -378,12 +383,12 @@ public sealed class Converter
         catch (OperationCanceledException)
         {
             CleanUp(output, written);
-            return new(first, null, false, "취소했습니다.");
+            return new(first, null, false, Loc.Get("msg.cancelled")) { Cancelled = true };
         }
         catch (Exception ex)
         {
             CleanUp(output, written);
-            var msg = ex is ConversionException ? ex.Message : "PDF를 만들지 못했습니다. (" + ex.GetType().Name + ": " + ex.Message + ")";
+            var msg = ex is ConversionException ? ex.Message : Loc.Get("msg.pdfFail", ex.GetType().Name, ex.Message);
             ErrorLog.Write($"{what}, 첫 파일 {Path.GetFileName(first)}: {msg}", ex);
             return new(first, null, false, msg);
         }

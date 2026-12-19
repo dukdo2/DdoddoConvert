@@ -26,6 +26,7 @@
 - **다양한 파일 변환.** 이미지, 음원, 영상, Office 문서, HWP, PDF까지 바꿀 수 있어요. 이름 뒤의 확장자만 고치면 파일이 열리지 않아서, 내용을 새 형식으로 다시 만들어 바꾼 파일이 그대로 열려요.
 - **HWP 변환.** 한글 프로그램이 없어도 HWP·HWPX 파일을 Word, PDF, 텍스트로 바꿔요. Word로 바꿀 때 글꼴·색상·표 배경색은 물론 표 셀 테두리와 안쪽 여백, 문서 머리말·꼬리말 글자까지 최대한 그대로 옮겨요.
 - **사진 배경 지우기.** PNG·WEBP처럼 투명 배경을 지원하는 형식으로 바꿀 때 사진 배경을 투명하게 지워요. 서버로 사진을 보내지 않고 내 PC 안에서 처리해서 안심하고 쓸 수 있어요. 처음 한 번만 약 4.6MB 파일을 자동으로 내려받고, 그 뒤에는 인터넷 없이도 동작해요. JPG·BMP는 투명 배경을 지원하지 않아 변환 전에 안내해요.
+- **한국어·English 화면.** 처음에는 윈도우 표시 언어를 따라가요(한국어 윈도우는 한국어, 그 밖의 언어는 영어). 창 아래쪽 [언어] 메뉴에서 시스템·한국어·English를 고르면 다시 켜지 않아도 바로 바뀌어요. 변환 결과와 오류 안내 문구도 같은 언어로 나와요.
 - **어두운 화면.** 창 아래쪽 [화면] 메뉴에서 시스템·밝게·어둡게를 골라 쓸 수 있어요.
 - **사진 정보 지우기.** 사진을 공유하기 전에 촬영 위치와 카메라 정보를 지울 수 있어요. 같은 형식으로 저장하면 사진은 그대로 두고 개인정보만 지워요.
 - **영상 GIF·용량 줄이기.** 영상을 움직이는 그림(GIF)으로 바꾸거나, 720p·480p로 줄여 용량을 가볍게 만들어요.
@@ -133,13 +134,13 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test -Package
 
 ## English
 
-DdoddoConvert is a free file converter for Windows 10/11 (64-bit). The interface is in Korean.
+DdoddoConvert is a free file converter for Windows 10/11 (64-bit). The interface comes in **English and Korean**: by default it follows your Windows display language (Korean on a Korean Windows, English on any other), and you can switch between System, 한국어 and English from the Language menu at the bottom of the window. The change applies right away, with no restart.
 
 - Rebuilds the file in the new format instead of just renaming the extension, so the result opens as expected.
 - Images (PNG, JPG, WEBP, HEIC, AVIF and more), audio (MP3, WAV, M4A, FLAC), video (MP4, WMV, or sound only) and Office documents.
 - Reads Korean HWP/HWPX documents without Hangul installed and saves them as DOCX or text, keeping fonts, colors, table cell borders and padding, and header/footer text.
 - Removes photo backgrounds fully offline: converts to PNG or WEBP with a transparent background, processed locally with no upload to servers (the 4.6MB model is downloaded once, then it works without internet).
-- Dark mode: choose System, Light or Dark from the Display menu at the bottom of the window.
+- Dark mode: choose System, Light or Dark from the Theme menu at the bottom of the window.
 - Merges and splits PDFs, turns document pages into images and images into PDFs.
 - Never changes the original file.
 

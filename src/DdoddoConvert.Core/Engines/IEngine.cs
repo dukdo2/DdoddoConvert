@@ -15,4 +15,8 @@ public interface IEngine
 }
 
 /// <summary>A failure with a message meant for the user.</summary>
-public sealed class ConversionException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class ConversionException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Trying again cannot help (a password is needed).</summary>
+    public bool Permanent { get; init; }
+}

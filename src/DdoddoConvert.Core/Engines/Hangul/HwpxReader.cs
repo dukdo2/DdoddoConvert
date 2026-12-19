@@ -16,11 +16,11 @@ internal static class HwpxReader
     {
         ZipArchive zip;
         try { zip = ZipFile.OpenRead(path); }
-        catch (InvalidDataException ex) { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+        catch (InvalidDataException ex) { throw new ConversionException(Loc.Get("hwp.readFail"), ex); }
         using (zip)
         {
             if (zip.GetEntry("META-INF/manifest.xml") is { } manifest && Load(manifest).Descendants().Any(e => e.Name.LocalName == "encryption-data"))
-                throw new ConversionException("암호가 걸린 한글 문서는 바꿀 수 없습니다.");
+                throw new ConversionException(Loc.Get("hwp.password"));
 
             // Pictures: id -> file, from the package list (content.hpf).
             var items = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -44,7 +44,7 @@ internal static class HwpxReader
                 sections = zip.Entries.Select(e => e.FullName)
                     .Where(n => n.StartsWith("Contents/section", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
                     .OrderBy(n => int.TryParse(new string(n.Where(char.IsDigit).ToArray()), out var k) ? k : 0).ToList();
-            if (sections.Count == 0) throw new ConversionException("한글 문서(HWPX)가 아니거나 내용이 없습니다.");
+            if (sections.Count == 0) throw new ConversionException(Loc.Get("hwpx.invalid"));
 
             var ctx = new Ctx(zip, items);
             ReadHeader(zip, ctx);
@@ -172,7 +172,7 @@ internal static class HwpxReader
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         using var r = XmlReader.Create(s, settings);
         try { return XDocument.Load(r); }
-        catch (XmlException ex) { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+        catch (XmlException ex) { throw new ConversionException(Loc.Get("hwp.readFail"), ex); }
     }
 
     static void ReadParagraph(XElement p, List<Block> output, Ctx ctx)

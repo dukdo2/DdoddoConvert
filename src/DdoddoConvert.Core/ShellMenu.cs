@@ -10,7 +10,7 @@ namespace DdoddoConvert.Core;
 public static class ShellMenu
 {
     public const string KeyName = "DdoddoConvert";
-    internal const string Label = "또또변환기로 변환";
+    internal static string Label => Loc.Get("shell.label");
     const string Root = @"Software\Classes\*\shell\" + KeyName;
 
     public static bool IsRegistered(string? subKeyRoot = null)

@@ -54,11 +54,11 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image, HwpEn
             PdfDocument pdf;
             try { pdf = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(pdfPath)); }
             catch (Exception ex) when (ex.HResult == unchecked((int)0x8007052B))   // wrong password
-            { throw new ConversionException("암호가 걸린 PDF는 바꿀 수 없습니다.", ex); }
-            catch (Exception ex) { throw new ConversionException("PDF를 열지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
-            if (pdf.IsPasswordProtected) throw new ConversionException("암호가 걸린 PDF는 바꿀 수 없습니다.");
+            { throw new ConversionException(Loc.Get("pdf.password"), ex); }
+            catch (Exception ex) { throw new ConversionException(Loc.Get("pdf.openFail"), ex); }
+            if (pdf.IsPasswordProtected) throw new ConversionException(Loc.Get("pdf.password"));
             uint count = pdf.PageCount;
-            if (count == 0) throw new ConversionException("문서에 쪽이 없습니다.");
+            if (count == 0) throw new ConversionException(Loc.Get("doc.noPages"));
 
             var outputs = PagePaths(output, (int)count);
             var written = new List<string>();

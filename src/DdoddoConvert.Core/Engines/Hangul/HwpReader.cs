@@ -31,15 +31,15 @@ internal static class HwpReader
         Cfb cfb;
         try { cfb = new Cfb(bytes); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException)
-        { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+        { throw new ConversionException(Loc.Get("hwp.readFail"), ex); }
 
         var header = cfb.Read("FileHeader");
         if (header is null || header.Length < 40 || !Encoding.ASCII.GetString(header, 0, 17).StartsWith("HWP Document File"))
-            throw new ConversionException("한글 문서(HWP 5.0 이후)가 아닙니다. 한글 97 이전 문서는 바꿀 수 없습니다.");
+            throw new ConversionException(Loc.Get("hwp.notHwp5"));
         uint props = BitConverter.ToUInt32(header, 36);
         bool compressed = (props & 1) != 0;
-        if ((props & 2) != 0) throw new ConversionException("암호가 걸린 한글 문서는 바꿀 수 없습니다.");
-        if ((props & 4) != 0) throw new ConversionException("배포용 한글 문서는 내용이 잠겨 있어 바꿀 수 없습니다.");
+        if ((props & 2) != 0) throw new ConversionException(Loc.Get("hwp.password"));
+        if ((props & 4) != 0) throw new ConversionException(Loc.Get("hwp.distributed"));
 
         var docInfo = Records(Unpack(cfb.Read("DocInfo"), compressed));
         var ctx = new Ctx(cfb, compressed);
@@ -110,7 +110,7 @@ internal static class HwpReader
             z.CopyTo(ms);
             return ms.ToArray();
         }
-        catch (InvalidDataException ex) { throw new ConversionException("한글 문서를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
+        catch (InvalidDataException ex) { throw new ConversionException(Loc.Get("hwp.readFail"), ex); }
     }
 
     static List<Rec> Records(byte[] data)
@@ -295,7 +295,7 @@ internal static class HwpReader
                 var eq = ctrl.Children.FirstOrDefault(c => c.Tag == TagEquation);
                 var script = eq is null ? "" : Str(eq.Data, 4).Trim();
                 if (script.Length == 0) return false;
-                output.Add(new Para("[수식] " + script));
+                output.Add(new Para(Loc.Get("hwp.equation") + " " + script));
                 return true;
             }
             default: return false;   // header/footer, section and column settings, fields, page numbers

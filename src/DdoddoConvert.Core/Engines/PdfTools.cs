@@ -138,11 +138,11 @@ internal static class PdfTools
         }
         catch (PdfReaderException ex) when (ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConversionException($"암호가 걸린 PDF는 합치거나 나눌 수 없습니다. ({Path.GetFileName(path)})", ex);
+            throw new ConversionException(Loc.Get("pdf.passwordMerge", Path.GetFileName(path)), ex);
         }
         catch (Exception ex) when (ex is PdfReaderException or InvalidOperationException or NotImplementedException or NotSupportedException or FormatException or ArgumentException)
         {
-            throw new ConversionException($"PDF를 읽지 못했습니다. 파일이 손상되었거나 지원하지 않는 방식입니다. ({Path.GetFileName(path)})", ex);
+            throw new ConversionException(Loc.Get("pdf.readFail", Path.GetFileName(path)), ex);
         }
     }
 
@@ -161,25 +161,25 @@ internal static class PdfTools
         error = null;
         var pages = new List<int>();
         var parts = text.Replace('~', '-').Replace('–', '-').Split([',', ' ', '，'], StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) { error = "뽑을 쪽 번호를 적어 주세요. 예: 1-3, 5"; return null; }
+        if (parts.Length == 0) { error = Loc.Get("pdf.pagesRequired"); return null; }
         foreach (var part in parts)
         {
             var ends = part.Split('-', StringSplitOptions.TrimEntries);
             if (ends.Length > 2 || ends.Any(e => !int.TryParse(e, out _)))
             {
-                error = $"'{part}'을(를) 쪽 번호로 읽지 못했습니다. 예: 1-3, 5";
+                error = Loc.Get("pdf.badPage", part);
                 return null;
             }
             int a = int.Parse(ends[0]), b = ends.Length == 2 ? int.Parse(ends[1]) : a;
             if (a < 1 || b < 1 || a > count || b > count)
             {
-                error = $"이 PDF는 {count}쪽까지 있습니다. ('{part}')";
+                error = Loc.Get("pdf.pageRange", count, part);
                 return null;
             }
             int step = a <= b ? 1 : -1;
             for (int n = a; n != b + step; n += step) pages.Add(n);
         }
-        if (pages.Count > 10000) { error = "쪽이 너무 많습니다."; return null; }
+        if (pages.Count > 10000) { error = Loc.Get("pdf.tooManyPages"); return null; }
         return pages;
     }
 }

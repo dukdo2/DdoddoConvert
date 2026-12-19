@@ -25,7 +25,7 @@ internal static class ImagePdf
                 try { AddPage(pdf, path, format); }
                 catch (MagickException ex)
                 {
-                    throw new ConversionException($"{System.IO.Path.GetFileName(path)}을(를) 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex);
+                    throw new ConversionException(Loc.Get("pdfimg.readFail", System.IO.Path.GetFileName(path)), ex);
                 }
                 progress?.Report((i + 1.0) / pictures.Count);
             }
@@ -38,7 +38,7 @@ internal static class ImagePdf
     {
         using var frames = new MagickImageCollection();
         frames.Read(path, new MagickReadSettings { Format = ImageEngine.ToMagick(format) });
-        if (frames.Count == 0) throw new ConversionException($"{System.IO.Path.GetFileName(path)}에 그림이 없습니다.");
+        if (frames.Count == 0) throw new ConversionException(Loc.Get("pdfimg.noFrames", System.IO.Path.GetFileName(path)));
         var src = format.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
         using var img = src.Clone();
         img.AutoOrient();
@@ -61,7 +61,7 @@ internal static class ImagePdf
         else
         {
             using var pixels = img.GetPixels();
-            var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException("그림을 읽지 못했습니다.");
+            var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException(Loc.Get("img.readFail2"));
             using var packed = new MemoryStream();
             using (var z = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true)) z.Write(rgb);
             pdf.AddImagePage(w, h, packed.ToArray(), "/FlateDecode", "/DeviceRGB");
@@ -91,8 +91,8 @@ internal static class ImagePdf
             var doc = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(Path.GetFullPath(output)));
             count = doc.PageCount;
         }
-        catch (Exception ex) { throw new ConversionException("만든 PDF를 다시 열지 못했습니다.", ex); }
-        if (count != pages) throw new ConversionException($"만든 PDF의 쪽 수가 맞지 않습니다. ({count}/{pages})");
+        catch (Exception ex) { throw new ConversionException(Loc.Get("pdf.reopenFail"), ex); }
+        if (count != pages) throw new ConversionException(Loc.Get("pdfimg.pageMismatch", count, pages));
     }
 
     /// <summary>A minimal PDF 1.4 writer: catalog, page tree, and per page a picture drawn over the whole page.</summary>

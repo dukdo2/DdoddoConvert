@@ -50,7 +50,7 @@ public sealed record AppVersion(Version Number, string? Pre) : IComparable<AppVe
     public override string ToString() => Number.ToString(3) + (Pre is null ? "" : "-" + Pre);
 
     /// <summary>For the screen: "1.0.0 베타 1".</summary>
-    public string Display => Number.ToString(3) + (Pre is null ? "" : " " + Pre.Replace("beta", "베타").Replace('.', ' '));
+    public string Display => Number.ToString(3) + (Pre is null ? "" : " " + Pre.Replace("beta", Loc.Get("version.beta")).Replace('.', ' '));
 
     /// <summary>The running program's version (InformationalVersion, e.g. 1.0.0-beta.1).</summary>
     public static AppVersion Current { get; } = ReadCurrent();

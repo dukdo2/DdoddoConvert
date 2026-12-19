@@ -62,16 +62,18 @@ public static class UpdateService
         try { json = await Http.GetStringAsync(ReleasesApi, ct); }
         catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            throw new UpdateException("업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.", e);
+            throw new UpdateException(Loc.Get("update.checkFail"), e);
         }
         return ParseReleases(json);
     }
 
-    /// <summary>The "## 바뀐 점" section of release notes, or all of them when there is none.</summary>
+    static readonly string[] ChangesHeadings = ["바뀐 점", "What's changed", "What's new", "Changes"];
+
+    /// <summary>The "## 바뀐 점" (or "## What's changed") section of release notes, or all of them when there is none.</summary>
     public static string ChangesSection(string notes)
     {
         var lines = notes.Replace("\r\n", "\n").Split('\n');
-        int start = Array.FindIndex(lines, l => l.TrimStart().StartsWith("## ") && l.Contains("바뀐 점"));
+        int start = Array.FindIndex(lines, l => l.TrimStart().StartsWith("## ") && ChangesHeadings.Any(h => l.Contains(h, StringComparison.OrdinalIgnoreCase)));
         if (start < 0) return notes.Trim();
         var sb = new System.Text.StringBuilder();
         for (int i = start + 1; i < lines.Length && !lines[i].TrimStart().StartsWith("## "); i++)
@@ -123,9 +125,9 @@ public static class UpdateService
     public static async Task<string> DownloadAsync(ReleaseInfo release, CancellationToken ct = default)
     {
         if (!release.AssetUrl.StartsWith(DownloadPrefix, StringComparison.Ordinal))
-            throw new UpdateException("공식 저장소가 아닌 곳의 파일이라 받지 않았습니다.");
+            throw new UpdateException(Loc.Get("update.notOfficial"));
         if (release.Sha256 is not { Length: 64 })
-            throw new UpdateException("파일 확인값이 없어 업데이트하지 않았습니다.");
+            throw new UpdateException(Loc.Get("update.noHash"));
 
         Directory.CreateDirectory(UpdateDir);
         var path = Path.Combine(UpdateDir, Path.GetFileName(release.AssetName));
@@ -139,13 +141,13 @@ public static class UpdateService
             await using (var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
                 await input.CopyToAsync(output, ct);
             if (await HashAsync(path) != release.Sha256)
-                throw new UpdateException("받은 파일이 공식 파일과 달라 업데이트하지 않았습니다.");
+                throw new UpdateException(Loc.Get("update.hashMismatch"));
             return path;
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
             TryDelete(path);
-            throw new UpdateException("새 버전을 받지 못했습니다. 인터넷 연결을 확인해 주세요.", e);
+            throw new UpdateException(Loc.Get("update.downloadFail"), e);
         }
         catch
         {

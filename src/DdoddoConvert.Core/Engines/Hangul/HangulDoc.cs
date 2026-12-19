@@ -361,7 +361,7 @@ internal sealed class HangulDoc
         media.Add(($"image{media.Count + 1}.{ext}", pic.Data));
         int rid = media.Count, id = docPrId++;
         sb.Append("<w:p><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
-          .Append($"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{id}\" name=\"그림 {id}\"/>")
+          .Append($"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{id}\" name=\"Picture {id}\"/>")
           .Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>")
           .Append($"<pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"image{rid}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr>")
           .Append($"<pic:blipFill><a:blip r:embed=\"rIdImg{rid}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>")

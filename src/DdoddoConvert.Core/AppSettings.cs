@@ -25,6 +25,8 @@ public sealed class AppSettings
     public bool StripMetadata { get; set; }
     /// <summary>Pictures: make the background transparent (local AI model, downloaded on first use).</summary>
     public bool RemoveBackground { get; set; }
+    /// <summary>Language of the texts: "system" (Korean on a Korean Windows, otherwise English), "ko" or "en".</summary>
+    public string Language { get; set; } = "system";
     /// <summary>Colours of the window: "system" (follow Windows), "light" or "dark".</summary>
     public string ThemeMode { get; set; } = "system";
     /// <summary>Videos: "keep", "720" (small) or "480" (very small).</summary>
@@ -63,7 +65,7 @@ public sealed class AppSettings
     public ConvertPreset SavePreset(string name, string? target)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new ArgumentException("이름이 비어 있습니다.", nameof(name));
+        if (name.Length == 0) throw new ArgumentException("The name is empty.", nameof(name));
         var preset = ConvertPreset.From(this, name, target);
         int i = Presets.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         if (i >= 0) Presets[i] = preset; else Presets.Add(preset);
@@ -92,6 +94,14 @@ public sealed class AppSettings
 public sealed record ConvertPreset
 {
     public string Name { get; init; } = "";
+    /// <summary>For the built-in presets: the text key of the name shown on screen (<see cref="Name"/> stays the Korean name).</summary>
+    public string? Key { get; init; }
+    /// <summary>The name in the language in use.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => Key is null ? Name : Loc.Get(Key);
+    /// <summary>True when <paramref name="name"/> is this built-in preset's name in any language.</summary>
+    public bool HasName(string name) =>
+        string.Equals(Name, name, StringComparison.OrdinalIgnoreCase) || (Key is not null && Loc.IsText(Key, name));
     /// <summary>Output format id ("jpg", "png", "mp4"...); null leaves the current choice.</summary>
     public string? Target { get; init; }
     public int ImageMaxSide { get; init; }
@@ -120,9 +130,9 @@ public sealed record ConvertPreset
 
     public static readonly IReadOnlyList<ConvertPreset> BuiltIn =
     [
-        new() { Name = "사진 용량 줄이기", Target = "jpg", ImageMaxSide = 1920, ImageQuality = "small", StripMetadata = true },
-        new() { Name = "투명 배경 PNG", Target = "png", RemoveBackground = true },
-        new() { Name = "작은 영상 720p", Target = "mp4", VideoSize = "720" },
+        new() { Name = "사진 용량 줄이기", Key = "preset.photoSmall", Target = "jpg", ImageMaxSide = 1920, ImageQuality = "small", StripMetadata = true },
+        new() { Name = "투명 배경 PNG", Key = "preset.transparentPng", Target = "png", RemoveBackground = true },
+        new() { Name = "작은 영상 720p", Key = "preset.smallVideo", Target = "mp4", VideoSize = "720" },
     ];
 }
 

@@ -13,11 +13,11 @@ public static class Preflight
             using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
             return null;
         }
-        catch (UnauthorizedAccessException) { return "이 폴더에 파일을 만들 권한이 없습니다."; }
-        catch (PathTooLongException) { return "폴더 경로가 너무 깁니다."; }
-        catch (DirectoryNotFoundException) { return "폴더를 찾을 수 없습니다. (드라이브가 빠졌거나 연결이 끊겼을 수 있습니다)"; }
-        catch (IOException ex) { return "이 폴더에 파일을 만들 수 없습니다. " + ex.Message; }
-        catch (ArgumentException) { return "폴더 이름이 올바르지 않습니다."; }
+        catch (UnauthorizedAccessException) { return Loc.Get("folder.noAccess"); }
+        catch (PathTooLongException) { return Loc.Get("folder.pathLong"); }
+        catch (DirectoryNotFoundException) { return Loc.Get("folder.notFound"); }
+        catch (IOException ex) { return Loc.Get("folder.cannotCreate", ex.Message); }
+        catch (ArgumentException) { return Loc.Get("folder.badName"); }
     }
 
     /// <summary>A generous guess of how big the new file can get, so the free space check errs on the safe side.</summary>

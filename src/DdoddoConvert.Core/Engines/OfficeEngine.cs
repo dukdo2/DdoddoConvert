@@ -70,7 +70,7 @@ public sealed class OfficeEngine : IEngine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDeleteDir(copyDir);
-            throw new ConversionException("파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.", ex);
+            throw new ConversionException(Loc.Get("msg.fileInUse"), ex);
         }
         catch (OperationCanceledException) { TryDeleteDir(copyDir); throw; }
         try { await ConvertCopyAsync(copy, from, output, to, progress, ct).ConfigureAwait(false); }
@@ -122,7 +122,7 @@ public sealed class OfficeEngine : IEngine
     {
         if (ex is ConversionException { InnerException: null }) return false;   // e.g. Office not installed
         var com = ex as COMException ?? ex.InnerException as COMException;
-        if (ex is ConversionException && ex.Message.Contains("암호")) return false;
+        if (ex is ConversionException { Permanent: true }) return false;
         if (com is null) return ex is ConversionException && ex.InnerException is not null;   // could not start Office
         return true;
     }
@@ -204,7 +204,7 @@ public sealed class OfficeEngine : IEngine
                     try { PdfTools.ShrinkEnlargedPages(output, paper); }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        throw new ConversionException("쪽 설정에 맞춰 PDF 쪽 크기를 맞추지 못했습니다.", ex);
+                        throw new ConversionException(Loc.Get("office.pageSetupFit"), ex);
                     }
                 }
             }
@@ -249,7 +249,7 @@ public sealed class OfficeEngine : IEngine
         }
         catch (COMException ex)
         {
-            throw new ConversionException("Excel이 쪽 설정(방향·맞춤·용지)을 바꾸지 못했습니다. 이 PC에 프린터가 하나도 없으면 바꿀 수 없습니다. 쪽 설정을 '원본대로'로 두고 다시 해 보세요.", ex);
+            throw new ConversionException(Loc.Get("office.pageSetupFail"), ex);
         }
         finally
         {
@@ -432,12 +432,12 @@ public sealed class OfficeEngine : IEngine
     static (object app, int pid) Create(string progId, string name)
     {
         var type = Type.GetTypeFromProgID(progId)
-            ?? throw new ConversionException($"Microsoft {name}가 설치되어 있어야 이 문서를 바꿀 수 있습니다.");
+            ?? throw new ConversionException(Loc.Get("msg.officeNeeded", name));
         var exe = ExeName(progId);
         var before = System.Diagnostics.Process.GetProcessesByName(exe).Select(p => p.Id).ToHashSet();
         object app;
         try { app = Activator.CreateInstance(type)!; }
-        catch (Exception ex) { throw new ConversionException($"Microsoft {name}를 시작하지 못했습니다.", ex); }
+        catch (Exception ex) { throw new ConversionException(Loc.Get("office.startFail", name), ex); }
         // Remember only a process that was not running before: never touch the user's own Office window.
         var started = System.Diagnostics.Process.GetProcessesByName(exe).Select(p => p.Id).Where(id => !before.Contains(id)).ToList();
         return (app, started.Count == 1 ? started[0] : 0);
@@ -483,8 +483,8 @@ public sealed class OfficeEngine : IEngine
     {
         var m = ex.Message ?? "";
         if (m.Contains("암호") || m.Contains("password", StringComparison.OrdinalIgnoreCase))
-            return new("암호가 걸린 문서는 바꿀 수 없습니다. 암호를 푼 뒤 다시 시도해 주세요.", ex);
-        return new("문서를 열지 못했습니다. 파일이 손상되었거나 Office가 읽지 못하는 형식입니다.", ex);
+            return new(Loc.Get("office.passwordDoc"), ex) { Permanent = true };
+        return new(Loc.Get("office.openFail"), ex);
     }
 
     static void Release(object? o) => ReleaseCom(o);
@@ -557,7 +557,7 @@ public sealed class OfficeEngine : IEngine
             catch (Exception ex)
             {
                 failed = true;
-                tcs.TrySetException(ex is ConversionException ? ex : new ConversionException("문서 변환 중 오류가 났습니다. " + ex.Message, ex));
+                tcs.TrySetException(ex is ConversionException ? ex : new ConversionException(Loc.Get("office.convertFail", ex.Message), ex));
             }
             finally
             {
@@ -583,13 +583,13 @@ public sealed class OfficeEngine : IEngine
         var after = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
         if (after != tcs.Task) OfficeThread.Abandon();
         if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-        throw new ConversionException("Office가 응답하지 않아 변환을 멈췄습니다. 이 파일을 Office에서 직접 열어 경고 창이 뜨는지 확인해 주세요.");
+        throw new ConversionException(Loc.Get("office.noResponse"));
     }
 
     public Task VerifyAsync(string output, FileFormat to, CancellationToken ct) => Task.Run(() =>
     {
         var info = new FileInfo(output);
-        if (!info.Exists || info.Length == 0) throw new ConversionException("문서 파일이 만들어지지 않았습니다.");
+        if (!info.Exists || info.Length == 0) throw new ConversionException(Loc.Get("office.noFile"));
         var head = new byte[8];
         using (var fs = info.OpenRead()) fs.ReadAtLeast(head, Math.Min(8, (int)info.Length), false);
         bool ok = to.Id switch
@@ -600,7 +600,7 @@ public sealed class OfficeEngine : IEngine
             "rtf" => Encoding.ASCII.GetString(head, 0, 5) == "{\\rtf",
             _ => true,
         };
-        if (!ok) throw new ConversionException("만든 문서가 올바른 형식이 아닙니다.");
+        if (!ok) throw new ConversionException(Loc.Get("office.badFile"));
     }, ct);
 
     static bool ZipOk(string path)

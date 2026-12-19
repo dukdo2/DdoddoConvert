@@ -36,12 +36,12 @@ public sealed class ImageEngine : IEngine
             var options = Options;   // the same for the whole file even if changed meanwhile
             ct.ThrowIfCancellationRequested();
             if (options.RemoveBackground && !KeepsAlpha(to))
-                throw new ConversionException($"배경을 지우려면 투명을 지원하는 형식(PNG, WEBP, GIF, TIFF 등)으로 바꿔야 합니다. {to.Name}은(는) 투명을 담지 못합니다.");
+                throw new ConversionException(Loc.Get("img.bgNeedsAlpha", to.Name));
             var read = new MagickReadSettings { Format = ToMagick(from) };
             using var frames = new MagickImageCollection();
             try { frames.Read(input, read); }
-            catch (MagickException ex) { throw new ConversionException("이미지를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.", ex); }
-            if (frames.Count == 0) throw new ConversionException("이미지에 그림이 없습니다.");
+            catch (MagickException ex) { throw new ConversionException(Loc.Get("img.readCorrupt"), ex); }
+            if (frames.Count == 0) throw new ConversionException(Loc.Get("img.noFrames"));
             progress?.Report(0.3);
             ct.ThrowIfCancellationRequested();
 
@@ -138,8 +138,8 @@ public sealed class ImageEngine : IEngine
         {
             using var img = new MagickImage();
             img.Ping(output, new MagickReadSettings { Format = ToMagick(to) });
-            if (img.Width == 0 || img.Height == 0) throw new ConversionException("만든 이미지가 비어 있습니다.");
+            if (img.Width == 0 || img.Height == 0) throw new ConversionException(Loc.Get("img.emptyOut"));
         }
-        catch (MagickException ex) { throw new ConversionException("만든 이미지를 다시 열지 못했습니다.", ex); }
+        catch (MagickException ex) { throw new ConversionException(Loc.Get("img.reopenFail"), ex); }
     }, ct);
 }
