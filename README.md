@@ -142,6 +142,9 @@ DdoddoConvert is a free file converter for Windows 10/11 (64-bit). The interface
 - Images (PNG, JPG, WEBP, HEIC, AVIF and more), audio (MP3, WAV, M4A, FLAC), video (MP4, WMV, or sound only) and Office documents.
 - Reads Korean HWP/HWPX documents without Hangul installed and saves them as DOCX or text, keeping fonts, colors, table cell borders and padding, and header/footer text.
 - Removes photo backgrounds fully offline: converts to PNG or WEBP with a transparent background, processed locally with no upload to servers (the 4.6MB model is downloaded once, then it works without internet).
+- Conversion presets: save the settings you use often and load them with one click. Three recommended presets are built in (shrink photo size, transparent PNG, small 720p video).
+- Auto-open output folder: turn on an option to open the result folder as soon as a conversion finishes.
+- Three photo quality levels (High quality, Balanced, Smaller size) to shrink photos, including re-saving in the same format just to reduce file size.
 - Dark mode: choose System, Light or Dark from the Theme menu at the bottom of the window.
 - Merges and splits PDFs, turns document pages into images and images into PDFs.
 - Never changes the original file.
