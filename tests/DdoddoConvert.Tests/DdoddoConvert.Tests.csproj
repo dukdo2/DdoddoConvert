@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DdoddoConvert.Core\DdoddoConvert.Core.csproj" />
+    <ProjectReference Include="..\..\src\DdoddoConvert.App\DdoddoConvert.App.csproj" />
   </ItemGroup>
 
 </Project>

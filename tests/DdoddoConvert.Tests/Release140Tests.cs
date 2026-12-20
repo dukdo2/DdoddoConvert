@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using DdoddoConvert.Core;
 using DdoddoConvert.Core.Update;
+using DdoddoConvert.App;
 using ImageMagick;
 
 namespace DdoddoConvert.Tests;
@@ -20,6 +21,35 @@ public class Release140Tests : IDisposable
 
     public Release140Tests() => Directory.CreateDirectory(dir);
     public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Capture_screenshot_option_accepts_one_output_path()
+    {
+        Assert.True(CaptureScreenshotArguments.TryParse(["--capture-screenshot", "docs/screenshot.png"], out var path, out var error));
+        Assert.Equal("docs/screenshot.png", path);
+        Assert.Null(error);
+    }
+
+    [Theory]
+    [InlineData("--capture-screenshot")]
+    [InlineData("--capture-screenshot", "")]
+    [InlineData("--capture-screenshot", "out.png", "extra")]
+    [InlineData("file.png", "--capture-screenshot", "out.png")]
+    [InlineData("--capture-screenshot", "out.png", "--capture-screenshot", "again.png")]
+    public void Capture_screenshot_option_rejects_missing_or_ambiguous_paths(params string[] args)
+    {
+        Assert.False(CaptureScreenshotArguments.TryParse(args, out var path, out var error));
+        Assert.Null(path);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void Normal_file_arguments_do_not_enable_screenshot_mode()
+    {
+        Assert.True(CaptureScreenshotArguments.TryParse(["file.png"], out var path, out var error));
+        Assert.Null(path);
+        Assert.Null(error);
+    }
 
     // The build output is outside the source folder, so the source is found from this file's own path.
     static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));

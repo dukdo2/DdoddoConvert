@@ -7,6 +7,8 @@ namespace DdoddoConvert.App;
 
 public partial class App : Application
 {
+    public static string? CaptureScreenshotPath { get; private set; }
+
     public static string StateFolder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DdoddoConvert");
 
@@ -17,6 +19,14 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (!CaptureScreenshotArguments.TryParse(e.Args, out var capturePath, out var argumentError))
+        {
+            MessageBox.Show(argumentError, "DdoddoConvert", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
+        CaptureScreenshotPath = capturePath;
+
         // With several files chosen in Explorer, only the first copy opens a window; the others pass their file on and end.
         primary = new Mutex(true, @"Local\DdoddoConvert.Primary", out bool first);
         var files = e.Args.Where(a => !a.StartsWith('/') && File.Exists(a)).ToArray();
@@ -27,7 +37,10 @@ public partial class App : Application
         }
         ErrorLog.Folder = Path.Combine(StateFolder, "logs");
         // Language and colours first: the windows pick up the texts and brushes when they are made.
-        var saved = AppSettings.Load(Path.Combine(StateFolder, "settings.json"));
+        // Screenshot captures use defaults and must not read or write the user's settings.
+        var saved = CaptureScreenshotPath is null
+            ? AppSettings.Load(Path.Combine(StateFolder, "settings.json"))
+            : new AppSettings();
         Loc.Set(saved.Language);
         ThemeManager.Start(saved.ThemeMode);
         // Anything not handled elsewhere: write it down and keep the program open where possible.

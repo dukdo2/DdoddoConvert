@@ -19,13 +19,13 @@
         </Border>
         <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,10" LastChildFill="False">
             <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
-            <ComboBox x:Name="ThemeBox" DockPanel.Dock="Right" Width="112" FontSize="12" Margin="14,0,0,0" Padding="8,2"
+            <ComboBox x:Name="ThemeBox" DockPanel.Dock="Right" Width="150" MinWidth="150" FontSize="12" Margin="14,0,0,0" Padding="8,2"
                       loc:L.Tip="main.themeTip" SelectionChanged="OnThemeChanged">
                 <ComboBoxItem loc:L.Text="main.themeSystem" Tag="system"/>
                 <ComboBoxItem loc:L.Text="main.themeLight" Tag="light"/>
                 <ComboBoxItem loc:L.Text="main.themeDark" Tag="dark"/>
             </ComboBox>
-            <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Width="140" FontSize="12" Margin="14,0,0,0" Padding="8,2"
+            <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Width="160" MinWidth="160" FontSize="12" Margin="14,0,0,0" Padding="8,2"
                       loc:L.Tip="main.langTip" SelectionChanged="OnLanguageChanged">
                 <ComboBoxItem loc:L.Text="main.langSystem" Tag="system"/>
                 <ComboBoxItem loc:L.Text="main.langKorean" Tag="ko"/>

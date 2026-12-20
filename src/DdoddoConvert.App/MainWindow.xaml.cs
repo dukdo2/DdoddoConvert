@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using DdoddoConvert.Core;
 using DdoddoConvert.Core.Engines;
 using Microsoft.Win32;
@@ -58,7 +59,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? cts;
     // Where each file sits inside a dropped folder, to rebuild the same folders when saving elsewhere.
     readonly Dictionary<string, string?> relFolders = new(StringComparer.OrdinalIgnoreCase);
-    readonly AppSettings settings = AppSettings.Load(SettingsFile);
+    readonly AppSettings settings;
     bool applyingSettings;
     readonly Stopwatch clock = new();
 
@@ -70,6 +71,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        settings = App.CaptureScreenshotPath is null ? AppSettings.Load(SettingsFile) : new AppSettings();
+        if (App.CaptureScreenshotPath is not null)
+        {
+            ShowInTaskbar = false;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = -10000;
+            Top = -10000;
+        }
         ThemeManager.Attach(this);
         // The model download and loading take a while the first time: say so.
         BackgroundRemover.Notice += text => Dispatcher.BeginInvoke(() => { if (cts is not null) StatusText.Text = text; });
@@ -80,6 +89,35 @@ public partial class MainWindow : Window
         FillPresets();
         Loaded += async (_, _) =>
         {
+            if (App.CaptureScreenshotPath is { } capturePath)
+            {
+                UpdateBanner.Visibility = Visibility.Collapsed;
+                try
+                {
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        UpdateLayout();
+                        var width = Math.Max(1, (int)Math.Ceiling(ActualWidth));
+                        var height = Math.Max(1, (int)Math.Ceiling(ActualHeight));
+                        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                        bitmap.Render(this);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                        var fullPath = System.IO.Path.GetFullPath(capturePath);
+                        var folder = System.IO.Path.GetDirectoryName(fullPath);
+                        if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
+                        using var stream = File.Create(fullPath);
+                        encoder.Save(stream);
+                    });
+                    Application.Current.Shutdown(0);
+                }
+                catch (Exception)
+                {
+                    Application.Current.Shutdown(1);
+                }
+                return;
+            }
+
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
             if (args.Length > 0) AddFiles(args);
             StartPendingTimer();
@@ -813,7 +851,7 @@ public partial class MainWindow : Window
             if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
             cts.Cancel();
         }
-        SaveSettings();
+        if (App.CaptureScreenshotPath is null) SaveSettings();
         Loc.Changed -= OnLanguageApplied;
         base.OnClosing(e);
     }
