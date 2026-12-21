@@ -91,8 +91,9 @@ public sealed class ImageEngine : IEngine
     /// <summary>Makes the longest side at most <paramref name="max"/> pixels; smaller pictures stay as they are.</summary>
     static void Shrink(IMagickImage<byte> img, int max)
     {
-        if (max <= 0 || Math.Max(img.Width, img.Height) <= max) return;
-        img.Resize(new MagickGeometry((uint)max, (uint)max) { IgnoreAspectRatio = false });
+        var (w, h) = ImageResizeCalculator.Fit((int)img.Width, (int)img.Height, max);
+        if (w == (int)img.Width && h == (int)img.Height) return;
+        img.Resize(new MagickGeometry((uint)w, (uint)h) { IgnoreAspectRatio = true });
     }
 
     static void Prepare(IMagickImage<byte> img, FileFormat to, ImageOptions options)

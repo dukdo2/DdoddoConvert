@@ -355,7 +355,7 @@ public class Release140Tests : IDisposable
     public void Version_and_satellite_languages_are_set_for_this_release()
     {
         var props = File.ReadAllText(Path.Combine(Root(), "Directory.Build.props"));
-        Assert.Contains("<Version>1.4.0</Version>", props);
+        Assert.Matches(@"<Version>1\.([4-9]|\d{2,})\.\d+</Version>", props);   // 1.4.0 or later: the languages stay in later releases
         Assert.Contains("<SatelliteResourceLanguages>ko;en</SatelliteResourceLanguages>", props);
     }
 

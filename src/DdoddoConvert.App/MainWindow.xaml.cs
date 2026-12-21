@@ -749,6 +749,7 @@ public partial class MainWindow : Window
     {
         var list = rows.ToList();
         int ok = 0, fail = 0, finished = 0;
+        long originalBytes = 0, convertedBytes = 0;   // only files that were converted
         var parts = new double[list.Count];
         foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
         int width = list.Select(r => Converter.Parallelism(r.File.Format!, to)).DefaultIfEmpty(1).Min();
@@ -774,6 +775,7 @@ public partial class MainWindow : Window
             if (result.Success)
             {
                 ok++;
+                AddSizes(r.Path, result.Outputs, ref originalBytes, ref convertedBytes);
                 r.Output = result.Output;
                 r.Status = $"{result.Message}: {System.IO.Path.GetFileName(result.Output)}";
                 r.StatusBrush = (Brush)FindResource("Good");
@@ -803,7 +805,20 @@ public partial class MainWindow : Window
         await Task.WhenAll(running);
 
         bool cancelled = ct.IsCancellationRequested;
-        StatusText.Text = cancelled ? SR.Get("st.cancelledSummary", ok) : fail == 0 ? SR.Get("st.doneAll", ok) : SR.Get("st.doneFail", ok, fail);
+        var done = cancelled ? SR.Get("st.cancelledSummary", ok) : fail == 0 ? SR.Get("st.doneAll", ok) : SR.Get("st.doneFail", ok, fail);
+        StatusText.Text = ok > 0 && originalBytes > 0 ? SR.Get("st.sizeChange", done, SizeSummaryFormatter.Format(originalBytes, convertedBytes)) : done;
+    }
+
+    /// <summary>Adds the size of the original and of what was written for it (a file that cannot be read counts for neither).</summary>
+    static void AddSizes(string input, IReadOnlyList<string> outputs, ref long original, ref long converted)
+    {
+        try
+        {
+            long before = new FileInfo(input).Length, after = outputs.Sum(o => new FileInfo(o).Length);
+            original += before;
+            converted += after;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
     void SetBusy(bool busy)
     {

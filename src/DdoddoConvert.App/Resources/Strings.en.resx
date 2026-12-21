@@ -179,6 +179,7 @@ Convert anyway?</value></data>
   <data name="st.doneAll" xml:space="preserve"><value>{0} done</value></data>
   <data name="st.doneFail" xml:space="preserve"><value>{0} done, {1} could not be converted</value></data>
   <data name="st.doneFailPdf" xml:space="preserve"><value>{0} done, {1} failed</value></data>
+  <data name="st.sizeChange" xml:space="preserve"><value>{0}  ·  Size {1}</value></data>
   <data name="st.etaHours" xml:space="preserve"><value>About {0:0.#} h left</value></data>
   <data name="st.etaMinutes" xml:space="preserve"><value>About {0} min left</value></data>
   <data name="st.etaSeconds" xml:space="preserve"><value>About {0} s left</value></data>

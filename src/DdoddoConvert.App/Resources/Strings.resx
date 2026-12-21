@@ -179,6 +179,7 @@
   <data name="st.doneAll" xml:space="preserve"><value>완료 {0}개</value></data>
   <data name="st.doneFail" xml:space="preserve"><value>완료 {0}개, 못 바꾼 파일 {1}개</value></data>
   <data name="st.doneFailPdf" xml:space="preserve"><value>완료 {0}개, 못 한 파일 {1}개</value></data>
+  <data name="st.sizeChange" xml:space="preserve"><value>{0}  ·  용량 {1}</value></data>
   <data name="st.etaHours" xml:space="preserve"><value>남은 시간 약 {0:0.#}시간</value></data>
   <data name="st.etaMinutes" xml:space="preserve"><value>남은 시간 약 {0}분</value></data>
   <data name="st.etaSeconds" xml:space="preserve"><value>남은 시간 약 {0}초</value></data>

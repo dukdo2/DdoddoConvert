@@ -37,6 +37,7 @@
 - **영상에서 소리만.** 영상의 소리를 MP3, M4A, WAV 등 음원 파일로 뽑아요.
 - **폴더째 넣기.** 폴더를 끌어다 놓으면 하위 폴더까지 찾아 넣고, 다른 폴더에 저장할 때 폴더 구조를 그대로 만들어요.
 - **그림 크기와 화질.** 긴 쪽 길이와 화질 프리셋(고품질 92·균형 82·용량 절약 68)을 골라 사진 용량을 줄일 수 있어요. 같은 형식(예: JPG → JPG)으로 용량만 줄이는 변환도 돼요.
+- **용량 줄어든 만큼 한눈에.** 변환이 끝나면 원본 전체 용량과 결과 전체 용량, 줄어든 비율을 `12.4 MB → 3.1 MB (-75%)` 처럼 아래쪽에 보여 줘요. 긴 쪽 크기를 줄일 때는 비율을 유지하고, 이미 작은 그림은 키우지 않아요(프리셋에도 함께 저장돼요).
 - **자주 쓰는 변환 프리셋.** 자주 쓰는 형식과 옵션을 이름으로 저장해 두고 한 번 눌러 바로 불러와요. 기본 추천 프리셋 3가지(사진 용량 줄이기, 투명 배경 PNG, 작은 영상 720p)도 들어 있어요.
 - **변환 완료 시 저장 폴더 자동 열기.** 아래쪽 체크를 켜 두면 변환이 끝났을 때 결과 폴더를 탐색기로 바로 열어 줘요.
 - **엑셀 쪽 설정.** 엑셀을 PDF나 그림으로 바꿀 때 방향(세로·가로), 맞춤(모든 열을 한 쪽 너비에, 시트마다 한 쪽에), 용지(A4·A3·레터)를 고를 수 있어요. 원본 파일은 바뀌지 않아요.
@@ -143,6 +144,7 @@ DdoddoConvert is a free file converter for Windows 10/11 (64-bit). The interface
 - Reads Korean HWP/HWPX documents without Hangul installed and saves them as DOCX or text, keeping fonts, colors, table cell borders and padding, and header/footer text.
 - Removes photo backgrounds fully offline: converts to PNG or WEBP with a transparent background, processed locally with no upload to servers (the 4.6MB model is downloaded once, then it works without internet).
 - Conversion presets: save the settings you use often and load them with one click. Three recommended presets are built in (shrink photo size, transparent PNG, small 720p video).
+- Size summary: when a batch finishes, the status line shows the total before and after with the saving, e.g. `12.4 MB → 3.1 MB (-75%)`. Resizing by longest side keeps the aspect ratio and never enlarges smaller pictures (saved in presets too).
 - Auto-open output folder: turn on an option to open the result folder as soon as a conversion finishes.
 - Three photo quality levels (High quality, Balanced, Smaller size) to shrink photos, including re-saving in the same format just to reduce file size.
 - Dark mode: choose System, Light or Dark from the Theme menu at the bottom of the window.
