@@ -33,6 +33,13 @@ public sealed class Converter
 
     public bool HasFfmpeg => ffmpeg.IsAvailable;
 
+    /// <summary>Releases an idle background-removal model and asks the runtime to reclaim managed memory.</summary>
+    public static void TrimIdleMemory()
+    {
+        BackgroundRemover.UnloadSession();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+    }
+
     /// <summary>Size and quality of converted pictures.</summary>
     public ImageOptions ImageOptions { get => image.Options; set => image.Options = value; }
     /// <summary>Excel to PDF (and Excel to picture) page setup.</summary>

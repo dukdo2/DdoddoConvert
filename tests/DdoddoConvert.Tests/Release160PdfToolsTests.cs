@@ -509,8 +509,8 @@ public class Release160PdfToolsTests : IDisposable
             File.ReadAllText(Path.Combine(ProjectRoot(), "src", "DdoddoConvert.Core", "DdoddoConvert.Core.csproj")));
 
     [Fact]
-    public void Version_is_1_6_0() =>
-        Assert.Contains("<Version>1.6.0</Version>", File.ReadAllText(Path.Combine(ProjectRoot(), "Directory.Build.props")));
+    public void Version_is_1_6_1() =>
+        Assert.Contains("<Version>1.6.1</Version>", File.ReadAllText(Path.Combine(ProjectRoot(), "Directory.Build.props")));
 
     static string ProjectRoot([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));

@@ -21,6 +21,67 @@ public interface IBackgroundMaskProvider
 /// </summary>
 public static class BackgroundRemover
 {
+    static readonly object lifecycleGate = new();
+    static int inFlight;
+    static Timer? unloadTimer;
+    static TimeSpan sessionIdleTimeout = TimeSpan.FromSeconds(120);
+
+    /// <summary>How long an unused ONNX session remains loaded. Set to <see cref="Timeout.InfiniteTimeSpan"/> to disable idle unloading.</summary>
+    public static TimeSpan SessionIdleTimeout
+    {
+        get { lock (lifecycleGate) return sessionIdleTimeout; }
+        set
+        {
+            if (value < TimeSpan.Zero && value != Timeout.InfiniteTimeSpan) throw new ArgumentOutOfRangeException(nameof(value));
+            lock (lifecycleGate)
+            {
+                sessionIdleTimeout = value;
+                ScheduleUnloadLocked();
+            }
+        }
+    }
+
+    /// <summary>Whether the ONNX model session is currently loaded.</summary>
+    public static bool IsSessionLoaded => OnnxMaskProvider.IsSessionLoaded;
+
+    /// <summary>Unloads the ONNX model immediately when no background removal is running; safe to call repeatedly.</summary>
+    public static void UnloadSession()
+    {
+        lock (lifecycleGate)
+        {
+            unloadTimer?.Dispose();
+            unloadTimer = null;
+            if (inFlight == 0) OnnxMaskProvider.UnloadSession();
+        }
+    }
+
+    static void BeginRemoval()
+    {
+        lock (lifecycleGate)
+        {
+            unloadTimer?.Dispose();
+            unloadTimer = null;
+            inFlight++;
+        }
+    }
+
+    static void EndRemoval()
+    {
+        lock (lifecycleGate)
+        {
+            inFlight--;
+            if (inFlight == 0) ScheduleUnloadLocked();
+        }
+    }
+
+    static void ScheduleUnloadLocked()
+    {
+        unloadTimer?.Dispose();
+        unloadTimer = null;
+        if (inFlight != 0 || sessionIdleTimeout == Timeout.InfiniteTimeSpan || !IsSessionLoaded) return;
+        unloadTimer = new Timer(_ => UnloadSession(), null, sessionIdleTimeout, Timeout.InfiniteTimeSpan);
+    }
+
     /// <summary>Said before a long step (the download, loading the model), so the window can show it.</summary>
     public static event Action<string>? Notice;
     internal static void Say(string text) => Notice?.Invoke(text);
@@ -53,8 +114,12 @@ public static class BackgroundRemover
     }
 
     /// <summary>The picture, with its background made transparent by <see cref="Provider"/>.</summary>
-    public static void Remove(IMagickImage<byte> img, CancellationToken ct) =>
-        Apply(img, Provider.CreateMask(img, ct));
+    public static void Remove(IMagickImage<byte> img, CancellationToken ct)
+    {
+        BeginRemoval();
+        try { Apply(img, Provider.CreateMask(img, ct)); }
+        finally { EndRemoval(); }
+    }
 }
 
 /// <summary>Runs the u2netp model through ONNX Runtime; fetches the model file the first time.</summary>
@@ -75,6 +140,18 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
     static readonly object gate = new();
     static InferenceSession? session;
     static string? sessionPath;
+
+    internal static bool IsSessionLoaded { get { lock (gate) return session is not null; } }
+
+    internal static void UnloadSession()
+    {
+        lock (gate)
+        {
+            session?.Dispose();
+            session = null;
+            sessionPath = null;
+        }
+    }
 
     static bool IsPlausible(string path)
     {

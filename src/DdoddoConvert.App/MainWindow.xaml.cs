@@ -74,6 +74,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized && cts is null) Converter.TrimIdleMemory();
+        };
         Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));   // small screens
         settings = App.CaptureScreenshotPath is null ? AppSettings.Load(SettingsFile) : new AppSettings();
         if (App.CaptureScreenshotPath is not null)
@@ -681,6 +685,7 @@ public partial class MainWindow : Window
             cts = null;
             SetBusy(false);
             OpenFolderButton.Visibility = lastOutputFolder is null ? Visibility.Collapsed : Visibility.Visible;
+            Converter.TrimIdleMemory();
         }
         // Once, and only when something was made (not for failures or a cancelled run with nothing done).
         if (settings.OpenOutputFolder && rows.Any(r => r.Output is not null)) OnOpenFolder(this, new RoutedEventArgs());
