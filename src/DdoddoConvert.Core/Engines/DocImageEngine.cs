@@ -69,6 +69,7 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image, HwpEn
                     ct.ThrowIfCancellationRequested();
                     using var page = pdf.GetPage(i);
                     using var stream = new InMemoryRandomAccessStream();
+                    written.Add(outputs[(int)i]);   // listed first so that a half-written file is removed on failure too
                     // 2x the page size in DIPs (96 dpi) = about 192 dpi: sharp text, sensible size.
                     var opts = new PdfPageRenderOptions
                     {
@@ -76,22 +77,22 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image, HwpEn
                         BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
                     };
                     await page.RenderToStreamAsync(stream, opts);
-                    var bytes = new byte[stream.Size];
                     stream.Seek(0);
-                    using (var reader = new DataReader(stream))
+                    using var rendered = stream.AsStreamForRead();
+                    if (to.Id == "png")
                     {
-                        await reader.LoadAsync((uint)stream.Size);
-                        reader.ReadBytes(bytes);
+                        // The renderer already produced a PNG: store it as it is (no decode and encode again).
+                        using var file = new FileStream(outputs[(int)i], FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+                        await rendered.CopyToAsync(file, ct);
                     }
-                    using var img = new MagickImage(bytes, MagickFormat.Png);
-                    if (to.Id == "jpg")
+                    else
                     {
+                        using var img = new MagickImage(rendered, MagickFormat.Png);
                         img.BackgroundColor = MagickColors.White;
                         img.Alpha(AlphaAction.Remove);
                         img.Quality = 92;
+                        img.Write(outputs[(int)i], MagickFormat.Jpeg);
                     }
-                    img.Write(outputs[(int)i], to.Id == "jpg" ? MagickFormat.Jpeg : MagickFormat.Png);
-                    written.Add(outputs[(int)i]);
                     progress?.Report(0.4 + 0.6 * (i + 1) / count);
                 }
             }
@@ -128,6 +129,16 @@ public sealed class DocImageEngine(OfficeEngine office, ImageEngine image, HwpEn
 
     async Task<IReadOnlyList<string>?> ImageToDocument(string input, FileFormat from, string output, FileFormat to, IProgress<double>? progress, CancellationToken ct)
     {
+        // To PDF the picture goes straight into the PDF writer (same page size, photo rotation and transparency
+        // handling as several pictures in one PDF), with no temporary PNG. Word needs a file, so it keeps one.
+        if (to.Id == "pdf")
+        {
+            try { await ImagePdf.CombineAsync([(input, from)], output, null, ct); }
+            catch { try { File.Delete(output); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; }
+            progress?.Report(1);
+            return null;
+        }
+
         // A clean PNG first: handles HEIC/AVIF/WEBP/ICO and photo rotation the same way as image conversions.
         var tempDir = Path.Combine(Path.GetTempPath(), "DdoddoConvert-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);

@@ -194,6 +194,7 @@ Convert anyway?</value></data>
   <data name="status.folderAdded" xml:space="preserve"><value>Added {1} {0} files from the folder.</value></data>
   <data name="status.folderSkipped" xml:space="preserve"><value> {0} files of another kind, or that cannot be converted, were not added.</value></data>
   <data name="status.switched" xml:space="preserve"><value>Switched to {0} files. The {2} earlier {1} files were removed from the list.</value></data>
+  <data name="status.detecting" xml:space="preserve"><value>Checking files...</value></data>
   <data name="status.truncated" xml:space="preserve"><value>There are many files, so only the first {0:N0} were examined.</value></data>
   <data name="tool.extract" xml:space="preserve"><value>Extract pages</value></data>
   <data name="tool.extractTip" xml:space="preserve"><value>Collects only the pages you enter into a new PDF.</value></data>

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace DdoddoConvert.Core;
 
-public sealed record DetectedFile(string Path, FileFormat? Format, FileFormat? NamedFormat, string? Error)
+public sealed record DetectedFile(string Path, FileFormat? Format, FileFormat? NamedFormat, string? Error, long SizeBytes = 0)
 {
     /// <summary>The name says one format but the content is another (e.g. a PNG named .jpg).</summary>
     public bool ExtensionMismatch => Format is not null && NamedFormat is not null && !SameKind(Format, NamedFormat);
@@ -20,13 +20,15 @@ public static class FormatDetector
         var named = FormatCatalog.FromExtension(path);
         if (named is not null && !FormatCatalog.IsInput(named)) named = null;
         byte[] head;
+        long size;
         try
         {
             var info = new FileInfo(path);
             if (!info.Exists) return new(path, null, named, Loc.Get("file.notFound"));
-            if (info.Length == 0) return new(path, null, named, Loc.Get("file.empty"));
+            size = info.Length;
+            if (size == 0) return new(path, null, named, Loc.Get("file.empty"));
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            head = new byte[Math.Min(64 * 1024, info.Length)];
+            head = new byte[Math.Min(64 * 1024, size)];
             fs.ReadExactly(head);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -36,8 +38,8 @@ public static class FormatDetector
 
         string? id = Sniff(head, path, named);
         var real = id is null ? named : FormatCatalog.Get(id);
-        if (real is null) return new(path, null, null, Loc.Get("file.unsupported"));
-        return new(path, real, named, null);
+        if (real is null) return new(path, null, null, Loc.Get("file.unsupported"), size);
+        return new(path, real, named, null, size);
     }
 
     static bool At(byte[] b, int offset, string ascii) =>

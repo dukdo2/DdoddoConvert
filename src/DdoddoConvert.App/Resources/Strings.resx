@@ -194,6 +194,7 @@
   <data name="status.folderAdded" xml:space="preserve"><value>폴더에서 {0} 파일 {1}개를 넣었습니다.</value></data>
   <data name="status.folderSkipped" xml:space="preserve"><value> 다른 종류이거나 바꿀 수 없는 파일 {0}개는 넣지 않았습니다.</value></data>
   <data name="status.switched" xml:space="preserve"><value>{0} 파일을 넣어 종류를 바꿨습니다. 이전 {1} 파일 {2}개는 목록에서 뺐습니다.</value></data>
+  <data name="status.detecting" xml:space="preserve"><value>파일을 확인하는 중입니다...</value></data>
   <data name="status.truncated" xml:space="preserve"><value>파일이 많아 처음 {0:N0}개까지만 살펴봤습니다.</value></data>
   <data name="tool.extract" xml:space="preserve"><value>쪽 골라 뽑기</value></data>
   <data name="tool.extractTip" xml:space="preserve"><value>적은 쪽만 모아 새 PDF를 만듭니다.</value></data>

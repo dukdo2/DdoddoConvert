@@ -21,7 +21,7 @@ public sealed class FileRow(DetectedFile file) : INotifyPropertyChanged
     public string Kind => File.Format!.Category == Category.Document && File.Format.Id is not ("pdf" or "txt" or "rtf" or "csv")
         ? SR.Get("row.docKind", FormatCatalog.FamilyName(File.Format.Family), File.Format.Name)
         : $"{FormatCatalog.CategoryName(File.Format.Category)} · {File.Format.Name}";
-    public string Size => FormatSize(new FileInfo(File.Path).Length);
+    public string Size => FormatSize(File.SizeBytes);
     public string Warning => File.ExtensionMismatch ? SR.Get("row.mismatch", File.NamedFormat!.Name, File.Format!.Name) : "";
 
     string status = "";
@@ -62,6 +62,9 @@ public partial class MainWindow : Window
     readonly AppSettings settings;
     bool applyingSettings;
     readonly Stopwatch clock = new();
+    // Status colours looked up once (the theme changes the colour of these same brushes; the cache is refreshed if they are ever replaced).
+    Brush goodBrush = Brushes.Green, badBrush = Brushes.Red, mutedBrush = Brushes.Gray;
+    bool detecting;
 
     enum PdfTool { Merge, Split, Extract }
 
@@ -80,6 +83,8 @@ public partial class MainWindow : Window
             Top = -10000;
         }
         ThemeManager.Attach(this);
+        CacheStatusBrushes();
+        ThemeManager.Changed += CacheStatusBrushes;
         // The model download and loading take a while the first time: say so.
         BackgroundRemover.Notice += text => Dispatcher.BeginInvoke(() => { if (cts is not null) StatusText.Text = text; });
         FileList.ItemsSource = rows;
@@ -126,6 +131,13 @@ public partial class MainWindow : Window
         InitVersion();
         Loc.Changed += OnLanguageApplied;
         Refresh();
+    }
+
+    void CacheStatusBrushes()
+    {
+        goodBrush = (Brush)FindResource("Good");
+        badBrush = (Brush)FindResource("Bad");
+        mutedBrush = (Brush)FindResource("Muted");
     }
 
     /// <summary>Adds the files other copies of the program passed on (several files chosen in Explorer's right-click menu).</summary>
@@ -382,10 +394,42 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) == true) AddFiles(dlg.FileNames);
     }
 
-    void AddFiles(IEnumerable<string> paths)
+    /// <summary>Searches folders and reads the file types away from the window's thread, then adds the rows.</summary>
+    async void AddFiles(IEnumerable<string> paths)
     {
-        var expanded = InputFiles.Expand(paths);
-        var detected = expanded.Files.Select(f => (File: f, Found: FormatDetector.Detect(f.Path))).ToList();
+        var given = paths.ToList();
+        if (given.Count == 0) return;
+        // Another drop is still being examined: take this one right after it.
+        while (detecting) await Task.Delay(50);
+        if (cts is not null) return;
+        detecting = true;
+        InputFiles.Expanded expanded;
+        List<(InputFile File, DetectedFile Found)> detected;
+        try
+        {
+            StatusText.Text = SR.Get("status.detecting");
+            Cursor = System.Windows.Input.Cursors.AppStarting;
+            (expanded, detected) = await Task.Run(() =>
+            {
+                var e = InputFiles.Expand(given);
+                return (e, e.Files.Select(f => (File: f, Found: FormatDetector.Detect(f.Path))).ToList());
+            });
+        }
+        catch (Exception ex)   // async void: nothing may escape
+        {
+            StatusText.Text = ex.Message;
+            return;
+        }
+        finally
+        {
+            Cursor = null;
+            detecting = false;
+        }
+        AddDetected(expanded, detected);
+    }
+
+    void AddDetected(InputFiles.Expanded expanded, List<(InputFile File, DetectedFile Found)> detected)
+    {
         // A dropped folder: the most common kind of file in it wins (a folder of photos with one text file).
         Category? prefer = expanded.HadFolder
             ? detected.Where(x => x.Found.Format is not null).GroupBy(x => x.Found.Format!.Category)
@@ -461,7 +505,7 @@ public partial class MainWindow : Window
             bool on = category?.ToString() == (string)b.Tag;
             b.Background = (Brush)FindResource(on ? "AccentSoft" : "Card");
             b.BorderBrush = on ? (Brush)FindResource("Accent") : (Brush)FindResource("Line");
-            TextElementForeground(b, on ? (Brush)FindResource("Accent") : (Brush)FindResource("Muted"));
+            TextElementForeground(b, on ? (Brush)FindResource("Accent") : mutedBrush);
         }
         CategoryHint.Text = category switch
         {
@@ -606,7 +650,7 @@ public partial class MainWindow : Window
     {
         var to = SelectedTarget;
         var tool = SelectedTool;
-        if ((to is null && tool is null) || rows.Count == 0) return;
+        if ((to is null && tool is null) || rows.Count == 0 || detecting) return;   // not while new files are still being examined
         SaveSettings();
         converter.ImageOptions = settings.ToImageOptions();
         converter.VideoOptions = settings.ToVideoOptions();
@@ -663,7 +707,7 @@ public partial class MainWindow : Window
     async Task CombineAsync(string? folder, CancellationToken ct)
     {
         var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
-        foreach (var r in list) { r.Status = SR.Get("st.addingToPdf"); r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        foreach (var r in list) { r.Status = SR.Get("st.addingToPdf"); r.StatusBrush = mutedBrush; r.Output = null; }
         StatusText.Text = SR.Get("st.combining", list.Count);
         var progress = new Progress<double>(SetProgress);
         var result = await converter.CombineToPdfAsync(list.Select(r => (r.Path, r.File.Format!)).ToList(), folder, progress, ct);
@@ -671,7 +715,7 @@ public partial class MainWindow : Window
         {
             r.Output = result.Output;
             r.Status = result.Success ? SR.Get("st.combined", System.IO.Path.GetFileName(result.Output)) : result.Message;
-            r.StatusBrush = (Brush)FindResource(result.Success ? "Good" : "Bad");
+            r.StatusBrush = (result.Success ? goodBrush : badBrush);
         }
         if (result.Success) lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
         SetProgress(1);
@@ -682,7 +726,7 @@ public partial class MainWindow : Window
     async Task PdfToolAsync(PdfTool tool, string? folder, CancellationToken ct)
     {
         var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
-        foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = mutedBrush; r.Output = null; }
         if (tool == PdfTool.Merge)
         {
             StatusText.Text = SR.Get("st.merging", list.Count);
@@ -691,7 +735,7 @@ public partial class MainWindow : Window
             {
                 r.Output = result.Output;
                 r.Status = result.Success ? SR.Get("st.merged", System.IO.Path.GetFileName(result.Output)) : result.Message;
-                r.StatusBrush = (Brush)FindResource(result.Success ? "Good" : "Bad");
+                r.StatusBrush = (result.Success ? goodBrush : badBrush);
             }
             if (result.Success) lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
             SetProgress(1);
@@ -714,14 +758,14 @@ public partial class MainWindow : Window
                 ok++;
                 r.Output = result.Output;
                 r.Status = $"{result.Message}: {System.IO.Path.GetFileName(result.Output)}";
-                r.StatusBrush = (Brush)FindResource("Good");
+                r.StatusBrush = goodBrush;
                 lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
             }
             else
             {
                 fail++;
                 r.Status = result.Message;
-                r.StatusBrush = (Brush)FindResource(result.Skipped ? "Muted" : "Bad");
+                r.StatusBrush = (result.Skipped ? mutedBrush : badBrush);
             }
             SetProgress((i + 1.0) / list.Count);
         }
@@ -751,7 +795,7 @@ public partial class MainWindow : Window
         int ok = 0, fail = 0, finished = 0;
         long originalBytes = 0, convertedBytes = 0;   // only files that were converted
         var parts = new double[list.Count];
-        foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = (Brush)FindResource("Muted"); r.Output = null; }
+        foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = mutedBrush; r.Output = null; }
         int width = list.Select(r => Converter.Parallelism(r.File.Format!, to)).DefaultIfEmpty(1).Min();
         using var keepOffice = converter.KeepOfficeOpen();
 
@@ -778,14 +822,14 @@ public partial class MainWindow : Window
                 AddSizes(r.Path, result.Outputs, ref originalBytes, ref convertedBytes);
                 r.Output = result.Output;
                 r.Status = $"{result.Message}: {System.IO.Path.GetFileName(result.Output)}";
-                r.StatusBrush = (Brush)FindResource("Good");
+                r.StatusBrush = goodBrush;
                 lastOutputFolder = System.IO.Path.GetDirectoryName(result.Output);
             }
             else
             {
                 fail++;
                 r.Status = result.Message;
-                r.StatusBrush = (Brush)FindResource(result.Skipped ? "Muted" : "Bad");
+                r.StatusBrush = (result.Skipped ? mutedBrush : badBrush);
             }
             SetProgress(parts.Sum() / list.Count);
             Show();
@@ -868,6 +912,7 @@ public partial class MainWindow : Window
         }
         if (App.CaptureScreenshotPath is null) SaveSettings();
         Loc.Changed -= OnLanguageApplied;
+        ThemeManager.Changed -= CacheStatusBrushes;
         base.OnClosing(e);
     }
 }

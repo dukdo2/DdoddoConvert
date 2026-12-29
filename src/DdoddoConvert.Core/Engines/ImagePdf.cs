@@ -36,11 +36,22 @@ internal static class ImagePdf
 
     static void AddPage(Writer pdf, string path, FileFormat format)
     {
+        // Only the first frame is needed (icons: the largest size), so the others are never read into memory.
         using var frames = new MagickImageCollection();
-        frames.Read(path, new MagickReadSettings { Format = ImageEngine.ToMagick(format) });
-        if (frames.Count == 0) throw new ConversionException(Loc.Get("pdfimg.noFrames", System.IO.Path.GetFileName(path)));
-        var src = format.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
-        using var img = src.Clone();
+        using var single = new MagickImage();
+        IMagickImage<byte> img;
+        if (format.Id == "ico")
+        {
+            frames.Read(path, new MagickReadSettings { Format = ImageEngine.ToMagick(format) });
+            if (frames.Count == 0) throw new ConversionException(Loc.Get("pdfimg.noFrames", System.IO.Path.GetFileName(path)));
+            img = frames.MaxBy(f => f.Width * f.Height)!;
+        }
+        else
+        {
+            single.Read(path, new MagickReadSettings { Format = ImageEngine.ToMagick(format), FrameIndex = 0, FrameCount = 1 });
+            if (single.Width == 0 || single.Height == 0) throw new ConversionException(Loc.Get("pdfimg.noFrames", System.IO.Path.GetFileName(path)));
+            img = single;
+        }
         img.AutoOrient();
         if (img.ColorSpace == ColorSpace.CMYK) img.TransformColorSpace(ColorProfiles.SRGB);
         if (img.HasAlpha)
@@ -64,7 +75,9 @@ internal static class ImagePdf
             var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException(Loc.Get("img.readFail2"));
             using var packed = new MemoryStream();
             using (var z = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true)) z.Write(rgb);
-            pdf.AddImagePage(w, h, packed.ToArray(), "/FlateDecode", "/DeviceRGB");
+            // Written from the stream's own buffer: no second copy of the compressed picture.
+            var data = packed.TryGetBuffer(out var seg) ? seg.AsSpan() : packed.ToArray();
+            pdf.AddImagePage(w, h, data, "/FlateDecode", "/DeviceRGB");
         }
     }
 
@@ -124,14 +137,14 @@ internal static class ImagePdf
             Raw($"{n} 0 obj\n");
         }
 
-        void Stream(string dict, byte[] data)
+        void Stream(string dict, ReadOnlySpan<byte> data)
         {
             Raw($"<< {dict} /Length {data.Length} >>\nstream\n");
             fs.Write(data);
             Raw("\nendstream\nendobj\n");
         }
 
-        public void AddImagePage(int w, int h, byte[] data, string filter, string colorSpace)
+        public void AddImagePage(int w, int h, ReadOnlySpan<byte> data, string filter, string colorSpace)
         {
             // Same page size as a single picture saved as PDF: the picture fits an A4 width (8.27 in).
             double dpi = Math.Max(72, w / 8.27);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using ImageMagick;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -86,23 +87,37 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
     {
         var s = GetSession(ct);
         ct.ThrowIfCancellationRequested();
-        var input = Preprocess(image);
-        var name = s.InputMetadata.Keys.First();
-        var tensor = new DenseTensor<float>(input, [1, 3, Side, Side]);
+        // The input plane is borrowed from a shared pool instead of a new 1.2 MB array for every picture.
+        var input = ArrayPool<float>.Shared.Rent(InputLength);
         try
         {
+            Preprocess(image, input);
+            var name = s.InputMetadata.Keys.First();
+            var tensor = new DenseTensor<float>(input.AsMemory(0, InputLength), [1, 3, Side, Side]);
             lock (gate)   // one picture at a time: the session is shared and uses all cores already
             {
                 using var results = s.Run([NamedOnnxValue.CreateFromTensor(name, tensor)]);
-                var output = results.First().AsEnumerable<float>().ToArray();
-                return new BackgroundMask(Side, Side, ToMask(output));
+                // Read the answer where it lies (no copy into a new array).
+                var output = results.First().AsTensor<float>();
+                return new BackgroundMask(Side, Side, output is DenseTensor<float> dense ? ToMask(dense.Buffer.Span) : ToMask(output.ToArray()));
             }
         }
         catch (OnnxRuntimeException ex) { throw new ConversionException(Loc.Get("bg.runFail"), ex); }
+        finally { ArrayPool<float>.Shared.Return(input); }
     }
+
+    const int InputLength = 3 * Side * Side;
 
     /// <summary>320x320, RGB, each channel scaled by the picture's brightest value and then (v - mean) / deviation, planes in order R, G, B.</summary>
     internal static float[] Preprocess(IMagickImage<byte> image)
+    {
+        var data = new float[InputLength];
+        Preprocess(image, data);
+        return data;
+    }
+
+    /// <summary>Same, written into a buffer of at least 3 x 320 x 320 values (which may be larger and need not be empty).</summary>
+    internal static void Preprocess(IMagickImage<byte> image, float[] destination)
     {
         using var small = image.Clone();
         if (small.ColorSpace == ColorSpace.CMYK) small.TransformColorSpace(ColorProfiles.SRGB);
@@ -114,26 +129,34 @@ public sealed class OnnxMaskProvider : IBackgroundMaskProvider
         small.Resize(new MagickGeometry(Side, Side) { IgnoreAspectRatio = true });
         using var pixels = small.GetPixels();
         var rgb = pixels.ToByteArray(PixelMapping.RGB) ?? throw new ConversionException(Loc.Get("img.readFail"));
-        return Normalize(rgb);
+        Normalize(rgb, destination);
     }
 
     internal static float[] Normalize(byte[] rgb)
     {
+        var data = new float[InputLength];
+        Normalize(rgb, data);
+        return data;
+    }
+
+    internal static void Normalize(byte[] rgb, float[] data)
+    {
         int n = Side * Side;
+        if (data.Length < n * 3) throw new ArgumentException("buffer too small", nameof(data));
         if (rgb.Length < n * 3) throw new ConversionException(Loc.Get("img.readFail"));
         float max = 1;
         for (int i = 0; i < n * 3; i++) if (rgb[i] > max) max = rgb[i];
         ReadOnlySpan<float> mean = [0.485f, 0.456f, 0.406f];
         ReadOnlySpan<float> dev = [0.229f, 0.224f, 0.225f];
-        var data = new float[3 * n];
         for (int i = 0; i < n; i++)
             for (int c = 0; c < 3; c++)
                 data[c * n + i] = (rgb[i * 3 + c] / max - mean[c]) / dev[c];
-        return data;
     }
 
     /// <summary>The model's answer, stretched to 0-255 (its own lowest value becomes 0, its highest 255).</summary>
-    internal static byte[] ToMask(float[] output)
+    internal static byte[] ToMask(float[] output) => ToMask(output.AsSpan());
+
+    internal static byte[] ToMask(ReadOnlySpan<float> output)
     {
         if (output.Length < Side * Side) throw new ConversionException(Loc.Get("bg.badOutput"));
         float lo = float.MaxValue, hi = float.MinValue;

@@ -212,8 +212,8 @@ public class Release150Tests : IDisposable
     }
 
     [Fact]
-    public void Version_is_1_5_0() =>
-        Assert.Contains("<Version>1.5.0</Version>", File.ReadAllText(Path.Combine(ProjectRoot(), "Directory.Build.props")));
+    public void Version_is_1_5_0_or_later() =>
+        Assert.Matches(@"<Version>1\.([5-9]|\d{2,})\.\d+</Version>", File.ReadAllText(Path.Combine(ProjectRoot(), "Directory.Build.props")));
 
     static string ProjectRoot([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", ".."));

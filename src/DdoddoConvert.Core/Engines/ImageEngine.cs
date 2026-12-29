@@ -37,46 +37,66 @@ public sealed class ImageEngine : IEngine
             ct.ThrowIfCancellationRequested();
             if (options.RemoveBackground && !KeepsAlpha(to))
                 throw new ConversionException(Loc.Get("img.bgNeedsAlpha", to.Name));
-            var read = new MagickReadSettings { Format = ToMagick(from) };
-            using var frames = new MagickImageCollection();
-            try { frames.Read(input, read); }
-            catch (MagickException ex) { throw new ConversionException(Loc.Get("img.readCorrupt"), ex); }
-            if (frames.Count == 0) throw new ConversionException(Loc.Get("img.noFrames"));
-            progress?.Report(0.3);
-            ct.ThrowIfCancellationRequested();
-
-            // With the background removed only the first frame is kept: the mask is made for one picture at a time.
-            if (frames.Count > 1 && KeepsAnimation(to) && from.Id is "gif" or "webp" && !options.RemoveBackground)
+            // Only a moving picture going to a moving format (and icons, which hold several sizes) needs every frame
+            // in memory. Everything else reads just the first frame. With the background removed only the first
+            // frame is kept: the mask is made for one picture at a time.
+            bool mayAnimate = KeepsAnimation(to) && from.Id is "gif" or "webp" && !options.RemoveBackground;
+            if (mayAnimate || from.Id == "ico")
             {
-                frames.Coalesce();
-                if (options.MaxSide is int max)
-                    foreach (var f in frames) Shrink(f, max);
-                foreach (var f in frames) { Prepare(f, to, options); if (options.StripMetadata) StripInfo(f); }
-                if (to.Id == "gif") frames.Optimize();
-                frames.Write(output, ToMagick(to));
+                using var frames = new MagickImageCollection();
+                try { frames.Read(input, new MagickReadSettings { Format = ToMagick(from) }); }
+                catch (MagickException ex) { throw new ConversionException(Loc.Get("img.readCorrupt"), ex); }
+                if (frames.Count == 0) throw new ConversionException(Loc.Get("img.noFrames"));
+                progress?.Report(0.3);
+                ct.ThrowIfCancellationRequested();
+
+                if (frames.Count > 1 && mayAnimate)
+                {
+                    frames.Coalesce();
+                    if (options.MaxSide is int max)
+                        foreach (var f in frames) Shrink(f, max);
+                    foreach (var f in frames) { Prepare(f, to, options); if (options.StripMetadata) StripInfo(f); }
+                    if (to.Id == "gif") frames.Optimize();
+                    frames.Write(output, ToMagick(to));
+                }
+                else
+                {
+                    // Icons hold several sizes: use the largest.
+                    var src = from.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
+                    using var img = src.Clone();
+                    WriteSingle(img, to, output, options, progress, ct);
+                }
             }
             else
             {
-                // Icons hold several sizes: use the largest. Other multi-frame files: the first frame.
-                var src = from.Id == "ico" ? frames.MaxBy(f => f.Width * f.Height)! : frames[0];
-                using var img = src.Clone();
-                img.AutoOrient();   // the rotation is applied to the pixels first, so removing the Exif orientation changes nothing
-                if (options.StripMetadata) StripInfo(img);
-                if (options.MaxSide is int max) Shrink(img, max);
-                if (options.RemoveBackground)
-                {
-                    if (img.ColorSpace == ColorSpace.CMYK) img.TransformColorSpace(ColorProfiles.SRGB);
-                    progress?.Report(0.4);
-                    BackgroundRemover.Remove(img, ct);
-                    ct.ThrowIfCancellationRequested();
-                }
-                Prepare(img, to, options);
-                if (to.Id == "ico") WriteIcon(img, output);
-                else img.Write(output, ToMagick(to));
+                using var img = new MagickImage();
+                try { img.Read(input, new MagickReadSettings { Format = ToMagick(from), FrameIndex = 0, FrameCount = 1 }); }
+                catch (MagickException ex) { throw new ConversionException(Loc.Get("img.readCorrupt"), ex); }
+                if (img.Width == 0 || img.Height == 0) throw new ConversionException(Loc.Get("img.noFrames"));
+                progress?.Report(0.3);
+                ct.ThrowIfCancellationRequested();
+                WriteSingle(img, to, output, options, progress, ct);
             }
             progress?.Report(1);
             return (IReadOnlyList<string>?)null;
         }, ct);
+
+    static void WriteSingle(IMagickImage<byte> img, FileFormat to, string output, ImageOptions options, IProgress<double>? progress, CancellationToken ct)
+    {
+        img.AutoOrient();   // the rotation is applied to the pixels first, so removing the Exif orientation changes nothing
+        if (options.StripMetadata) StripInfo(img);
+        if (options.MaxSide is int max) Shrink(img, max);
+        if (options.RemoveBackground)
+        {
+            if (img.ColorSpace == ColorSpace.CMYK) img.TransformColorSpace(ColorProfiles.SRGB);
+            progress?.Report(0.4);
+            BackgroundRemover.Remove(img, ct);
+            ct.ThrowIfCancellationRequested();
+        }
+        Prepare(img, to, options);
+        if (to.Id == "ico") WriteIcon(img, output);
+        else img.Write(output, ToMagick(to));
+    }
 
     /// <summary>Removes Exif (camera, date, GPS location), XMP and other hidden data; the colours are kept by converting to sRGB first.</summary>
     internal static void StripInfo(IMagickImage<byte> img)
