@@ -62,11 +62,11 @@ public partial class MainWindow : Window
     readonly AppSettings settings;
     bool applyingSettings;
     readonly Stopwatch clock = new();
-    // Status colours looked up once (the theme changes the colour of these same brushes; the cache is refreshed if they are ever replaced).
+    // Status colours looked up once. A theme change replaces the brushes: the cache and the rows take the new ones.
     Brush goodBrush = Brushes.Green, badBrush = Brushes.Red, mutedBrush = Brushes.Gray;
     bool detecting;
 
-    enum PdfTool { Merge, Split, Extract }
+    enum PdfTool { Merge, Split, Extract, Rotate }
 
     static string SettingsFile => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DdoddoConvert", "settings.json");
@@ -74,6 +74,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));   // small screens
         settings = App.CaptureScreenshotPath is null ? AppSettings.Load(SettingsFile) : new AppSettings();
         if (App.CaptureScreenshotPath is not null)
         {
@@ -88,7 +89,7 @@ public partial class MainWindow : Window
         // The model download and loading take a while the first time: say so.
         BackgroundRemover.Notice += text => Dispatcher.BeginInvoke(() => { if (cts is not null) StatusText.Text = text; });
         FileList.ItemsSource = rows;
-        rows.CollectionChanged += (_, _) => Refresh();
+        rows.CollectionChanged += OnRowsChanged;
         OtherFolder.Unchecked += (_, _) => UpdateFolderOptions();
         ApplySettings();
         FillPresets();
@@ -135,9 +136,12 @@ public partial class MainWindow : Window
 
     void CacheStatusBrushes()
     {
+        var (good, bad, muted) = (goodBrush, badBrush, mutedBrush);
         goodBrush = (Brush)FindResource("Good");
         badBrush = (Brush)FindResource("Bad");
         mutedBrush = (Brush)FindResource("Muted");
+        foreach (var r in rows)
+            r.StatusBrush = r.StatusBrush == good ? goodBrush : r.StatusBrush == bad ? badBrush : r.StatusBrush == muted ? mutedBrush : r.StatusBrush;
     }
 
     /// <summary>Adds the files other copies of the program passed on (several files chosen in Explorer's right-click menu).</summary>
@@ -442,7 +446,7 @@ public partial class MainWindow : Window
         category = batch.Category;
         var added = result.Added.ToHashSet();
         foreach (var x in detected.Where(x => added.Contains(x.Found))) relFolders[x.Found.Path] = x.File.RelativeFolder;
-        foreach (var d in result.Added) rows.Add(new FileRow(d));
+        foreach (var d in result.Added) AddRow(new FileRow(d));
         Refresh();
         UpdateFolderOptions();
 
@@ -494,18 +498,19 @@ public partial class MainWindow : Window
 
     void Refresh()
     {
-        if (rows.Count == 0) category = null;
+        if (rows.Count == 0) { category = null; movedByHand = false; }
         bool hasFiles = rows.Count > 0;
         EmptyState.Visibility = hasFiles ? Visibility.Collapsed : Visibility.Visible;
         ListPanel.Visibility = hasFiles ? Visibility.Visible : Visibility.Collapsed;
         CountText.Text = hasFiles ? SR.Get("status.count", rows.Count) : "";
+        UpdateMoveButtons();
 
         foreach (var b in new[] { CatImage, CatAudio, CatVideo, CatDoc })
         {
             bool on = category?.ToString() == (string)b.Tag;
-            b.Background = (Brush)FindResource(on ? "AccentSoft" : "Card");
-            b.BorderBrush = on ? (Brush)FindResource("Accent") : (Brush)FindResource("Line");
-            TextElementForeground(b, on ? (Brush)FindResource("Accent") : mutedBrush);
+            b.SetResourceReference(Border.BackgroundProperty, on ? "AccentSoft" : "Card");
+            b.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Line");
+            (b.Child as TextBlock)?.SetResourceReference(TextBlock.ForegroundProperty, on ? "Accent" : "Muted");
         }
         CategoryHint.Text = category switch
         {
@@ -547,6 +552,7 @@ public partial class MainWindow : Window
             if (rows.Count > 1) tools.Add((PdfTool.Merge, SR.Get("tool.merge"), SR.Get("tool.mergeTip")));
             tools.Add((PdfTool.Split, SR.Get("tool.split"), SR.Get("tool.splitTip")));
             tools.Add((PdfTool.Extract, SR.Get("tool.extract"), SR.Get("tool.extractTip")));
+            tools.Add((PdfTool.Rotate, SR.Get("tool.rotate"), SR.Get("tool.rotateTip")));
             foreach (var (tool, text, tip) in tools)
             {
                 var chip = new RadioButton
@@ -554,7 +560,11 @@ public partial class MainWindow : Window
                     Content = text, Tag = tool, GroupName = "target", Style = (Style)FindResource("Chip"),
                     IsChecked = keepTool == tool, ToolTip = tip,
                 };
-                chip.Checked += (_, _) => UpdateNote();
+                chip.Checked += (_, _) =>
+                {
+                    UpdateNote();
+                    Dispatcher.BeginInvoke(() => NoteText.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+                };
                 PdfPanel.Children.Add(chip);
             }
         }
@@ -570,11 +580,6 @@ public partial class MainWindow : Window
         UpdateNote();
     }
 
-    static void TextElementForeground(Border b, Brush brush)
-    {
-        if (b.Child is TextBlock t) t.Foreground = brush;
-    }
-
     bool Combining => SelectedTarget?.Id == "pdf" && category == Category.Image && rows.Count > 1 && CombinePdf.IsChecked == true;
 
     void OnCombineChanged(object sender, RoutedEventArgs e)
@@ -587,7 +592,10 @@ public partial class MainWindow : Window
         var to = SelectedTarget;
         var tool = SelectedTool;
         CombinePdf.Visibility = to?.Id == "pdf" && category == Category.Image && rows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        PagesRow.Visibility = tool == PdfTool.Extract ? Visibility.Visible : Visibility.Collapsed;
+        PagesRow.Visibility = tool is PdfTool.Extract or PdfTool.Split or PdfTool.Rotate ? Visibility.Visible : Visibility.Collapsed;
+        RotatePanel.Visibility = tool == PdfTool.Rotate ? Visibility.Visible : Visibility.Collapsed;
+        PagesLabel.Text = SR.Get(tool switch { PdfTool.Split => "main.pagesToSplit", PdfTool.Rotate => "main.pagesToRotate", _ => "main.pagesToTake" });
+        PagesHint.Text = SR.Get(tool switch { PdfTool.Split => "main.pagesExampleSplit", PdfTool.Rotate => "main.pagesExampleRotate", _ => "main.pagesExample" });
         bool imageOut = category == Category.Image && to?.Category == Category.Image;
         ImageOptionsRow.Visibility = imageOut || (category == Category.Image && to is null && rows.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
         VideoOptionsRow.Visibility = category == Category.Video && converter.HasFfmpeg && rows.Count > 0 &&
@@ -600,7 +608,7 @@ public partial class MainWindow : Window
             ? SR.Get("bg.noAlpha", to!.Name)
             : OnnxMaskProvider.IsModelReady ? SR.Get("bg.saved")
             : SR.Get("bg.firstTime");
-        BackgroundHint.Foreground = (Brush)FindResource(removeBg && noAlpha ? "Warn" : "Muted");
+        BackgroundHint.SetResourceReference(TextBlock.ForegroundProperty, removeBg && noAlpha ? "Warn" : "Muted");
         QualityBox.IsEnabled = QualityLabel.IsEnabled = to is null || to.Id is "jpg" or "webp" or "avif";
         // Excel to PDF, and Excel to pictures (made from the PDF), take a page setup.
         PageOptionsRow.Visibility = tool is null && to is not null && (to.Id == "pdf" || to.Category == Category.Image) &&
@@ -610,7 +618,8 @@ public partial class MainWindow : Window
             note = tool switch
             {
                 PdfTool.Merge => SR.Get("note.merge", rows.Count),
-                PdfTool.Split => SR.Get("note.split"),
+                PdfTool.Split => SR.Get(PagesBox.Text.Trim().Length > 0 ? "note.splitRanges" : "note.split"),
+                PdfTool.Rotate => SR.Get("note.rotate") + (rows.Count > 1 ? SR.Get("note.rotateMany") : ""),
                 _ => SR.Get("note.extract") + (rows.Count > 1 ? SR.Get("note.extractMany") : ""),
             };
         else if (Combining)
@@ -706,7 +715,7 @@ public partial class MainWindow : Window
 
     async Task CombineAsync(string? folder, CancellationToken ct)
     {
-        var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
+        var list = rows.ToList();   // the order on screen
         foreach (var r in list) { r.Status = SR.Get("st.addingToPdf"); r.StatusBrush = mutedBrush; r.Output = null; }
         StatusText.Text = SR.Get("st.combining", list.Count);
         var progress = new Progress<double>(SetProgress);
@@ -725,7 +734,7 @@ public partial class MainWindow : Window
     /// <summary>Joining PDFs, or taking pages out of each PDF.</summary>
     async Task PdfToolAsync(PdfTool tool, string? folder, CancellationToken ct)
     {
-        var list = rows.OrderBy(r => r.Name, NaturalComparer.Instance).ToList();
+        var list = rows.ToList();   // the order on screen
         foreach (var r in list) { r.Status = SR.Get("st.waiting"); r.StatusBrush = mutedBrush; r.Output = null; }
         if (tool == PdfTool.Merge)
         {
@@ -743,16 +752,24 @@ public partial class MainWindow : Window
             return;
         }
         int ok = 0, fail = 0;
+        var pages = PagesBox.Text.Trim();
+        int degrees = int.Parse((string)((ComboBoxItem)RotateBox.SelectedItem).Tag);
         for (int i = 0; i < list.Count; i++)
         {
             if (ct.IsCancellationRequested) { for (int j = i; j < list.Count; j++) list[j].Status = Loc.Get("msg.cancelled"); break; }
             var r = list[i];
-            r.Status = SR.Get(tool == PdfTool.Split ? "st.splitting" : "st.extracting");
+            r.Status = SR.Get(tool switch { PdfTool.Split => "st.splitting", PdfTool.Rotate => "st.rotating", _ => "st.extracting" });
             StatusText.Text = SR.Get("st.progress", i, list.Count, r.Name);
             int index = i;
-            var result = await converter.SplitPdfAsync(r.Path, tool == PdfTool.Extract ? PagesBox.Text : null,
-                InputFiles.OutputFolder(new InputFile(r.Path, relFolders.GetValueOrDefault(r.Path)), folder, KeepFoldersBox.IsChecked == true),
-                new Progress<double>(p => SetProgress((index + Math.Clamp(p, 0, 1)) / list.Count)), ct);
+            var outFolder = InputFiles.OutputFolder(new InputFile(r.Path, relFolders.GetValueOrDefault(r.Path)), folder, KeepFoldersBox.IsChecked == true);
+            var progress = new Progress<double>(p => SetProgress((index + Math.Clamp(p, 0, 1)) / list.Count));
+            var result = await (tool switch
+            {
+                PdfTool.Rotate => converter.RotatePdfAsync(r.Path, degrees, pages, outFolder, progress, ct),
+                PdfTool.Split when pages.Length > 0 => converter.SplitPdfRangesAsync(r.Path, pages, outFolder, progress, ct),
+                PdfTool.Split => converter.SplitPdfAsync(r.Path, null, outFolder, progress, ct),
+                _ => converter.SplitPdfAsync(r.Path, pages, outFolder, progress, ct),
+            });
             if (result.Success)
             {
                 ok++;
@@ -868,7 +885,6 @@ public partial class MainWindow : Window
     {
         CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy;
-        ConvertButton.IsEnabled = !busy && SelectedTarget is not null;
         ClearButton.IsEnabled = AddButton.IsEnabled = !busy;
         PickFolderButton.IsEnabled = !busy;
         foreach (var r in rows) r.CanRemove = !busy;
@@ -876,10 +892,11 @@ public partial class MainWindow : Window
         SameFolder.IsEnabled = OtherFolder.IsEnabled = !busy;
         SizeBox.IsEnabled = !busy;
         QualityBox.IsEnabled = !busy && (SelectedTarget is null || SelectedTarget.Id is "jpg" or "webp" or "avif");
-        PagesBox.IsEnabled = CombinePdf.IsEnabled = KeepFoldersBox.IsEnabled = !busy;
+        PagesBox.IsEnabled = RotateBox.IsEnabled = CombinePdf.IsEnabled = KeepFoldersBox.IsEnabled = !busy;
         OrientationBox.IsEnabled = FitBox.IsEnabled = PaperBox.IsEnabled = !busy;
-        if (busy) { clock.Restart(); Progress.Value = 0; EtaText.Text = ""; OpenFolderButton.Visibility = Visibility.Collapsed; }
-        else { clock.Stop(); EtaText.Text = ""; }
+        UpdateMoveButtons();
+        if (busy) { ConvertButton.IsEnabled = false; clock.Restart(); Progress.Value = 0; EtaText.Text = ""; OpenFolderButton.Visibility = Visibility.Collapsed; }
+        else { UpdateNote(); clock.Stop(); EtaText.Text = ""; }
     }
 
     void OnCancel(object sender, RoutedEventArgs e)

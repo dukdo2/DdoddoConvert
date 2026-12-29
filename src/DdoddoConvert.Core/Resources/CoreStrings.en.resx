@@ -63,6 +63,7 @@
   <data name="msg.doneMerged" xml:space="preserve"><value>Done ({0} files, {1} pages)</value></data>
   <data name="msg.donePages" xml:space="preserve"><value>Done ({0} pages)</value></data>
   <data name="msg.donePagesFiles" xml:space="preserve"><value>Done ({0} pages, {0} files)</value></data>
+  <data name="msg.doneRotated" xml:space="preserve"><value>Done ({0} pages rotated)</value></data>
   <data name="msg.failed" xml:space="preserve"><value>Could not convert. ({0}: {1})</value></data>
   <data name="msg.ffmpegGif" xml:space="preserve"><value>ffmpeg is needed to convert a video to GIF. Put ffmpeg.exe in the ffmpeg folder inside the program folder.</value></data>
   <data name="msg.fileInUse" xml:space="preserve"><value>The file cannot be opened. Check whether another program is using it.</value></data>
@@ -71,6 +72,7 @@
   <data name="msg.nameExtract" xml:space="preserve"><value>{0} (pages {1})</value></data>
   <data name="msg.nameMorePdfs" xml:space="preserve"><value> and {0} more</value></data>
   <data name="msg.nameMorePictures" xml:space="preserve"><value> and {0} more</value></data>
+  <data name="msg.nameRotated" xml:space="preserve"><value>{0} (rotated)</value></data>
   <data name="msg.noPdf" xml:space="preserve"><value>There are no PDFs.</value></data>
   <data name="msg.noPictures" xml:space="preserve"><value>There are no pictures to combine.</value></data>
   <data name="msg.officeNeeded" xml:space="preserve"><value>Microsoft {0} must be installed to convert this document.</value></data>
@@ -96,12 +98,16 @@
   <data name="office.pageSetupFit" xml:space="preserve"><value>Could not fit the PDF page size to the page setup.</value></data>
   <data name="office.passwordDoc" xml:space="preserve"><value>Password-protected documents cannot be converted. Remove the password and try again.</value></data>
   <data name="office.startFail" xml:space="preserve"><value>Could not start Microsoft {0}.</value></data>
+  <data name="pdf.badAngle" xml:space="preserve"><value>Only 90, 180 or 270 degrees (or -90) can be used. ({0})</value></data>
   <data name="pdf.badPage" xml:space="preserve"><value>Could not read '{0}' as a page number. Example: 1-3, 5</value></data>
+  <data name="pdf.badRange" xml:space="preserve"><value>Could not read '{0}' as a range. Separate ranges with commas. Example: 1-3, 4-6</value></data>
+  <data name="pdf.emptyRange" xml:space="preserve"><value>One of the ranges is empty. Check the commas. Example: 1-3, 4-6</value></data>
   <data name="pdf.openFail" xml:space="preserve"><value>Could not open the PDF. The file may be damaged.</value></data>
   <data name="pdf.pageRange" xml:space="preserve"><value>This PDF has only {0} pages. ('{1}')</value></data>
   <data name="pdf.pagesRequired" xml:space="preserve"><value>Enter the page numbers to extract. Example: 1-3, 5</value></data>
   <data name="pdf.password" xml:space="preserve"><value>Password-protected PDFs cannot be converted.</value></data>
   <data name="pdf.passwordMerge" xml:space="preserve"><value>Password-protected PDFs cannot be merged or split. ({0})</value></data>
+  <data name="pdf.rangesRequired" xml:space="preserve"><value>Enter the ranges to split. Example: 1-3, 4-6</value></data>
   <data name="pdf.readFail" xml:space="preserve"><value>Could not read the PDF. The file may be damaged or use an unsupported method. ({0})</value></data>
   <data name="pdf.reopenFail" xml:space="preserve"><value>Could not reopen the created PDF.</value></data>
   <data name="pdf.tooManyPages" xml:space="preserve"><value>Too many pages.</value></data>

@@ -63,6 +63,7 @@
   <data name="msg.doneMerged" xml:space="preserve"><value>완료 ({0}개, {1}쪽)</value></data>
   <data name="msg.donePages" xml:space="preserve"><value>완료 ({0}쪽)</value></data>
   <data name="msg.donePagesFiles" xml:space="preserve"><value>완료 ({0}쪽, 파일 {0}개)</value></data>
+  <data name="msg.doneRotated" xml:space="preserve"><value>완료 ({0}쪽 회전)</value></data>
   <data name="msg.failed" xml:space="preserve"><value>변환하지 못했습니다. ({0}: {1})</value></data>
   <data name="msg.ffmpegGif" xml:space="preserve"><value>영상을 GIF로 바꾸려면 ffmpeg가 필요합니다. 프로그램 폴더의 ffmpeg 폴더에 ffmpeg.exe를 넣어 주세요.</value></data>
   <data name="msg.fileInUse" xml:space="preserve"><value>파일을 열 수 없습니다. 다른 프로그램이 사용 중인지 확인해 주세요.</value></data>
@@ -71,6 +72,7 @@
   <data name="msg.nameExtract" xml:space="preserve"><value>{0} ({1}쪽)</value></data>
   <data name="msg.nameMorePdfs" xml:space="preserve"><value> 외 {0}개</value></data>
   <data name="msg.nameMorePictures" xml:space="preserve"><value> 외 {0}장</value></data>
+  <data name="msg.nameRotated" xml:space="preserve"><value>{0} (회전)</value></data>
   <data name="msg.noPdf" xml:space="preserve"><value>PDF가 없습니다.</value></data>
   <data name="msg.noPictures" xml:space="preserve"><value>묶을 그림이 없습니다.</value></data>
   <data name="msg.officeNeeded" xml:space="preserve"><value>Microsoft {0}가 설치되어 있어야 이 문서를 바꿀 수 있습니다.</value></data>
@@ -96,12 +98,16 @@
   <data name="office.pageSetupFit" xml:space="preserve"><value>쪽 설정에 맞춰 PDF 쪽 크기를 맞추지 못했습니다.</value></data>
   <data name="office.passwordDoc" xml:space="preserve"><value>암호가 걸린 문서는 바꿀 수 없습니다. 암호를 푼 뒤 다시 시도해 주세요.</value></data>
   <data name="office.startFail" xml:space="preserve"><value>Microsoft {0}를 시작하지 못했습니다.</value></data>
+  <data name="pdf.badAngle" xml:space="preserve"><value>회전 각도는 90, 180, 270(또는 -90)만 쓸 수 있습니다. ({0})</value></data>
   <data name="pdf.badPage" xml:space="preserve"><value>'{0}'을(를) 쪽 번호로 읽지 못했습니다. 예: 1-3, 5</value></data>
+  <data name="pdf.badRange" xml:space="preserve"><value>'{0}'을(를) 구간으로 읽지 못했습니다. 구간은 쉼표로 나눠 적어 주세요. 예: 1-3, 4-6</value></data>
+  <data name="pdf.emptyRange" xml:space="preserve"><value>비어 있는 구간이 있습니다. 쉼표 앞뒤를 확인해 주세요. 예: 1-3, 4-6</value></data>
   <data name="pdf.openFail" xml:space="preserve"><value>PDF를 열지 못했습니다. 파일이 손상되었을 수 있습니다.</value></data>
   <data name="pdf.pageRange" xml:space="preserve"><value>이 PDF는 {0}쪽까지 있습니다. ('{1}')</value></data>
   <data name="pdf.pagesRequired" xml:space="preserve"><value>뽑을 쪽 번호를 적어 주세요. 예: 1-3, 5</value></data>
   <data name="pdf.password" xml:space="preserve"><value>암호가 걸린 PDF는 바꿀 수 없습니다.</value></data>
   <data name="pdf.passwordMerge" xml:space="preserve"><value>암호가 걸린 PDF는 합치거나 나눌 수 없습니다. ({0})</value></data>
+  <data name="pdf.rangesRequired" xml:space="preserve"><value>나눌 구간을 적어 주세요. 예: 1-3, 4-6</value></data>
   <data name="pdf.readFail" xml:space="preserve"><value>PDF를 읽지 못했습니다. 파일이 손상되었거나 지원하지 않는 방식입니다. ({0})</value></data>
   <data name="pdf.reopenFail" xml:space="preserve"><value>만든 PDF를 다시 열지 못했습니다.</value></data>
   <data name="pdf.tooManyPages" xml:space="preserve"><value>쪽이 너무 많습니다.</value></data>

@@ -124,6 +124,85 @@ internal static class PdfTools
         return written;
     }, ct);
 
+    /// <summary>90, 180 or 270 degrees clockwise; -90 (a quarter turn the other way) is 270. Null for any other angle.</summary>
+    public static int? NormalizeRotation(int degrees) => degrees switch { 90 or 180 or 270 => degrees, -90 => 270, _ => null };
+
+    /// <summary>
+    /// Turns pages clockwise and writes a new PDF. <paramref name="pagesSpec"/> like "1-3, 5" turns only those
+    /// pages (each once, however often it is named); null or blank turns every page.
+    /// </summary>
+    public static Task RotateAsync(string inputPath, string outputPath, int degrees, string? pagesSpec, CancellationToken ct) => Task.Run(() =>
+    {
+        int turn = NormalizeRotation(degrees) ?? throw new ConversionException(Loc.Get("pdf.badAngle", degrees));
+        using var doc = OpenToChange(inputPath);
+        IEnumerable<int> pages = Enumerable.Range(1, doc.PageCount);
+        if (!string.IsNullOrWhiteSpace(pagesSpec))
+            pages = ParsePages(pagesSpec, doc.PageCount, out var error)?.Distinct() ?? throw new ConversionException(error!);
+        foreach (var n in pages)
+        {
+            ct.ThrowIfCancellationRequested();
+            var page = doc.Pages[n - 1];
+            page.Rotate = ((page.Rotate + turn) % 360 + 360) % 360;
+        }
+        Save(doc, outputPath);
+    }, ct);
+
+    /// <summary>
+    /// The whole document, so bookmarks, links and form fields stay. A file that only allows reading
+    /// (owner password) is copied page by page instead, the way joining and splitting read it.
+    /// </summary>
+    static PdfDocument OpenToChange(string path)
+    {
+        try
+        {
+            return PdfReader.Open(path, PdfDocumentOpenMode.Modify);
+        }
+        catch (Exception ex) when (ex is PdfReaderException or InvalidOperationException or NotImplementedException or NotSupportedException or FormatException or ArgumentException)
+        {
+            using var src = Open(path);
+            var copy = new PdfDocument();
+            foreach (var page in src.Pages) copy.AddPage(page);
+            return copy;
+        }
+    }
+
+    /// <summary>
+    /// Writes one PDF for each comma-separated part of <paramref name="rangesSpec"/> ("1-3, 4-6, 7" makes
+    /// "name_p1-3.pdf", "name_p4-6.pdf", "name_p7.pdf"); returns the files written. Every part is checked first.
+    /// </summary>
+    public static Task<List<string>> SplitRangesAsync(string inputPath, string outputDir, string rangesSpec, CancellationToken ct,
+        IProgress<double>? progress = null) => Task.Run(() =>
+    {
+        using var src = Open(inputPath);
+        var ranges = ParseRanges(rangesSpec, src.PageCount, out var error) ?? throw new ConversionException(error!);
+        Directory.CreateDirectory(outputDir);
+        var name = Path.GetFileNameWithoutExtension(inputPath);
+        var written = new List<string>();
+        try
+        {
+            foreach (var (from, to) in ranges)
+            {
+                ct.ThrowIfCancellationRequested();
+                using var part = new PdfDocument();
+                int step = from <= to ? 1 : -1;
+                for (int n = from; n != to + step; n += step) part.AddPage(src.Pages[n - 1]);
+                var path = Converter.UniquePath(outputDir, $"{name}_p{RangeLabel(from, to)}", ".pdf");
+                if (path.Length > Converter.MaxShortPath) throw new ConversionException(Converter.LongPathMessage);
+                Save(part, path);
+                written.Add(path);
+                progress?.Report((double)written.Count / ranges.Count);
+            }
+        }
+        catch
+        {
+            foreach (var w in written) { try { File.Delete(w); } catch (IOException) { } }
+            throw;
+        }
+        return written;
+    }, ct);
+
+    static string RangeLabel(int from, int to) => from == to ? $"{from}" : $"{from}-{to}";
+
     public static int PageCount(string input)
     {
         using var doc = Open(input);
@@ -181,5 +260,37 @@ internal static class PdfTools
         }
         if (pages.Count > 10000) { error = Loc.Get("pdf.tooManyPages"); return null; }
         return pages;
+    }
+
+    /// <summary>
+    /// Reads "1-3, 4-6, 7" as separate parts (only commas separate parts). Returns null and a message
+    /// for the person when a part is empty, unreadable or outside 1 to <paramref name="count"/>.
+    /// </summary>
+    public static List<(int From, int To)>? ParseRanges(string text, int count, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(text)) { error = Loc.Get("pdf.rangesRequired"); return null; }
+        var ranges = new List<(int From, int To)>();
+        long total = 0;
+        foreach (var part in text.Replace('~', '-').Replace('–', '-').Replace('，', ',').Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (part.Length == 0) { error = Loc.Get("pdf.emptyRange"); return null; }
+            var ends = part.Split('-', StringSplitOptions.TrimEntries);
+            if (ends.Length > 2 || ends.Any(e => !int.TryParse(e, out _)))
+            {
+                error = Loc.Get("pdf.badRange", part);
+                return null;
+            }
+            int a = int.Parse(ends[0]), b = ends.Length == 2 ? int.Parse(ends[1]) : a;
+            if (a < 1 || b < 1 || a > count || b > count)
+            {
+                error = Loc.Get("pdf.pageRange", count, part);
+                return null;
+            }
+            ranges.Add((a, b));
+            total += Math.Abs(a - b) + 1;
+            if (total > 10000) { error = Loc.Get("pdf.tooManyPages"); return null; }
+        }
+        return ranges;
     }
 }

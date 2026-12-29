@@ -4,7 +4,7 @@
         xmlns:loc="clr-namespace:DdoddoConvert.App"
         loc:L.Text="about.title" Width="440" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource Surface}"
-        FontFamily="Malgun Gothic, Segoe UI" FontSize="13" Foreground="{StaticResource Ink}" UseLayoutRounding="True">
+        FontFamily="Malgun Gothic, Segoe UI" FontSize="13" Foreground="{DynamicResource Ink}" UseLayoutRounding="True">
     <Grid>
         <StackPanel Margin="20,16">
             <!-- head -->
@@ -16,15 +16,15 @@
                 <Image Source="pack://application:,,,/Assets/app-source.png" Width="56" Height="56" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
                     <TextBlock loc:L.Text="app.name" FontSize="18" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="VersionText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Grid>
 
             <!-- update -->
-            <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock loc:L.Text="about.update" Foreground="{StaticResource Muted}" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="UpdateNote" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                    <TextBlock loc:L.Text="about.update" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="UpdateNote" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
                     <DockPanel Margin="0,8,0,0">
                         <Button x:Name="CheckButton" DockPanel.Dock="Right" loc:L.Text="about.checkNow" Padding="12,4" Click="Check_Click"/>
                         <TextBlock x:Name="CheckResult" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
@@ -33,20 +33,20 @@
             </Border>
 
             <!-- explorer menu -->
-            <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock loc:L.Text="about.explorer" Foreground="{StaticResource Muted}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock loc:L.Text="about.explorer" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <CheckBox x:Name="ShellMenuBox" loc:L.Text="about.shellMenu"
                               Checked="ShellMenu_Changed" Unchecked="ShellMenu_Changed"/>
-                    <TextBlock x:Name="ShellMenuNote" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0"
+                    <TextBlock x:Name="ShellMenuNote" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"
                                loc:L.Text="about.shellNote"/>
                 </StackPanel>
             </Border>
 
             <!-- donation -->
-            <Border x:Name="SupportBox" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+            <Border x:Name="SupportBox" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock loc:L.Text="main.support" Foreground="{StaticResource Muted}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock loc:L.Text="main.support" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <TextBlock loc:L.Text="about.supportText" TextWrapping="Wrap"/>
                     <UniformGrid x:Name="SupportButtons" Rows="1" Margin="0,10,0,0">
                         <Button x:Name="KakaoButton" loc:L.Text="about.kakao" Background="#FEE500" BorderBrush="#FEE500" Foreground="#191919"

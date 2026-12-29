@@ -10,9 +10,10 @@ namespace DdoddoConvert.App;
 
 /// <summary>
 /// Light, dark or follow-Windows colours for the whole program. The colours live in brushes in the application
-/// resources; changing the theme changes the colour of those same brushes, so everything that uses them (also
-/// text coloured while converting) follows at once. The standard controls (boxes, check marks, scroll bars) take
-/// the matching Fluent theme, and the title bars the matching dark setting of the window manager.
+/// resources. WPF freezes brushes kept there, so a theme change puts new brushes in their place: use them with
+/// DynamicResource (or SetResourceReference), never StaticResource, or they keep the old colour. Code that holds
+/// a brush takes the new one on <see cref="Changed"/>. The standard controls (boxes, check marks, scroll bars)
+/// take the matching Fluent theme, and the title bars the matching dark setting of the window manager.
 /// </summary>
 public static class ThemeManager
 {

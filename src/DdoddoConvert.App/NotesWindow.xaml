@@ -4,9 +4,9 @@
         xmlns:loc="clr-namespace:DdoddoConvert.App"
         Width="480" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource Surface}"
-        FontFamily="Malgun Gothic, Segoe UI" FontSize="13" Foreground="{StaticResource Ink}" UseLayoutRounding="True">
+        FontFamily="Malgun Gothic, Segoe UI" FontSize="13" Foreground="{DynamicResource Ink}" UseLayoutRounding="True">
     <StackPanel Margin="20,16">
-        <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Background="{StaticResource Panel}">
+        <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Background="{DynamicResource Panel}">
             <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" Padding="12,10">
                 <StackPanel x:Name="Notes"/>
             </ScrollViewer>

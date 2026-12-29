@@ -317,14 +317,7 @@ public sealed class Converter
     public Task<ConversionResult> SplitPdfAsync(string pdf, string? pages, string? outputFolder,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        int count;
-        try { count = PdfTools.PageCount(pdf); }
-        catch (ConversionException ex)
-        {
-            ErrorLog.Write($"PDF 나누기 {Path.GetFileName(pdf)}: {ex.Message}", ex.InnerException);
-            return Task.FromResult(new ConversionResult(pdf, null, false, ex.Message));
-        }
-        catch (IOException) { return Task.FromResult(new ConversionResult(pdf, null, false, Loc.Get("msg.fileInUse"))); }
+        if (!TryPageCount(pdf, "PDF 나누기", out int count, out var failed)) return Task.FromResult(failed!);
         if (pages is not null)
         {
             var list = PdfTools.ParsePages(pages, count, out var error);
@@ -344,11 +337,73 @@ public sealed class Converter
             {
                 // "output" is only the reserved base name; each page gets "-1", "-2", ...
                 var folder = Path.GetDirectoryName(output)!;
-                var name = Path.GetFileNameWithoutExtension(output);
+                var name = Path.GetFileNameWithoutExtension(pdf);
                 var written = await PdfTools.SplitAsync(pdf, (i, n) => UniquePath(folder, $"{name}-{i}", ".pdf"), progress, ct);
                 foreach (var w in written) await ImagePdf.VerifyAsync(w, 1);
                 return (written, Loc.Get("msg.donePagesFiles", written.Count));
             }, "PDF 쪽마다 나누기", [pdf], ct, reserveOnly: true);
+    }
+
+    /// <summary>
+    /// Makes one PDF for each part of <paramref name="ranges"/> ("1-3, 4-6" makes "보고서_p1-3.pdf" and "보고서_p4-6.pdf").
+    /// </summary>
+    public Task<ConversionResult> SplitPdfRangesAsync(string pdf, string ranges, string? outputFolder,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (!TryPageCount(pdf, "PDF 구간 나누기", out int count, out var failed)) return Task.FromResult(failed!);
+        var list = PdfTools.ParseRanges(ranges, count, out var error);
+        if (list is null) return Task.FromResult(new ConversionResult(pdf, null, false, error!));
+        return PdfJobAsync(pdf, outputFolder, first => Path.GetFileNameWithoutExtension(first),
+            async output =>
+            {
+                var written = await PdfTools.SplitRangesAsync(pdf, Path.GetDirectoryName(output)!, ranges, ct, progress);
+                for (int i = 0; i < written.Count; i++)
+                    await ImagePdf.VerifyAsync(written[i], Math.Abs(list[i].To - list[i].From) + 1);
+                return (written, Loc.Get("msg.donePagesFiles", written.Count));
+            }, $"PDF 구간 나누기 {ranges}", [pdf], ct, reserveOnly: true);
+    }
+
+    /// <summary>
+    /// Turns pages clockwise by 90, 180 or 270 degrees (-90 is 270) into a new PDF ("보고서 (회전).pdf").
+    /// <paramref name="pages"/> like "1-3, 5" turns only those pages; null or blank turns all of them.
+    /// </summary>
+    public Task<ConversionResult> RotatePdfAsync(string pdf, int degrees, string? pages, string? outputFolder,
+        IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (PdfTools.NormalizeRotation(degrees) is null)
+            return Task.FromResult(new ConversionResult(pdf, null, false, Loc.Get("pdf.badAngle", degrees)));
+        if (!TryPageCount(pdf, "PDF 쪽 회전", out int count, out var failed)) return Task.FromResult(failed!);
+        int turned = count;
+        if (!string.IsNullOrWhiteSpace(pages))
+        {
+            var list = PdfTools.ParsePages(pages, count, out var error);
+            if (list is null) return Task.FromResult(new ConversionResult(pdf, null, false, error!));
+            turned = list.Distinct().Count();
+        }
+        return PdfJobAsync(pdf, outputFolder, first => Loc.Get("msg.nameRotated", Path.GetFileNameWithoutExtension(first)),
+            async output =>
+            {
+                await PdfTools.RotateAsync(pdf, output, degrees, pages, ct);
+                progress?.Report(0.9);
+                await ImagePdf.VerifyAsync(output, count);
+                progress?.Report(1);
+                return ([output], Loc.Get("msg.doneRotated", turned));
+            }, $"PDF 쪽 회전 {degrees}", [pdf], ct);
+    }
+
+    /// <summary>The page count, or the result to show when the file cannot be read.</summary>
+    static bool TryPageCount(string pdf, string what, out int count, out ConversionResult? failed)
+    {
+        failed = null;
+        count = 0;
+        try { count = PdfTools.PageCount(pdf); return true; }
+        catch (ConversionException ex)
+        {
+            ErrorLog.Write($"{what} {Path.GetFileName(pdf)}: {ex.Message}", ex.InnerException);
+            failed = new(pdf, null, false, ex.Message);
+        }
+        catch (IOException) { failed = new(pdf, null, false, Loc.Get("msg.fileInUse")); }
+        return false;
     }
 
     async Task<ConversionResult> PdfJobAsync(string first, string? outputFolder, Func<string, string> nameFor,

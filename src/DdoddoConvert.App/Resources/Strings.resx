@@ -88,7 +88,7 @@
   <data name="main.cancel" xml:space="preserve"><value>취소</value></data>
   <data name="main.clearAll" xml:space="preserve"><value>모두 지우기</value></data>
   <data name="main.close" xml:space="preserve"><value>닫기</value></data>
-  <data name="main.combinePdf" xml:space="preserve"><value>한 PDF 파일로 묶기 (파일 이름 순서)</value></data>
+  <data name="main.combinePdf" xml:space="preserve"><value>한 PDF 파일로 묶기 (목록 순서)</value></data>
   <data name="main.convert" xml:space="preserve"><value>바꾸기</value></data>
   <data name="main.delete" xml:space="preserve"><value>삭제</value></data>
   <data name="main.dropHere" xml:space="preserve"><value>여기에 파일을 끌어다 놓으세요</value></data>
@@ -110,12 +110,20 @@
   <data name="main.longSide2560" xml:space="preserve"><value>긴 쪽 2560픽셀</value></data>
   <data name="main.longSide3840" xml:space="preserve"><value>긴 쪽 3840픽셀</value></data>
   <data name="main.longSide800" xml:space="preserve"><value>긴 쪽 800픽셀</value></data>
+  <data name="main.moveDown" xml:space="preserve"><value>↓ 아래로 (Alt+↓)</value></data>
+  <data name="main.moveDownTip" xml:space="preserve"><value>고른 파일을 한 칸 아래로 옮깁니다. 파일을 끌어서 옮겨도 됩니다.</value></data>
+  <data name="main.moveUp" xml:space="preserve"><value>↑ 위로 (Alt+↑)</value></data>
+  <data name="main.moveUpTip" xml:space="preserve"><value>고른 파일을 한 칸 위로 옮깁니다. 파일을 끌어서 옮겨도 됩니다.</value></data>
   <data name="main.openFolder" xml:space="preserve"><value>폴더 열기</value></data>
   <data name="main.openWhenDone" xml:space="preserve"><value>변환이 끝나면 저장 폴더 열기</value></data>
   <data name="main.orientation" xml:space="preserve"><value>방향</value></data>
   <data name="main.originalSafe" xml:space="preserve"><value>원본 파일은 그대로 두고 새 파일을 만듭니다. 같은 이름이 있으면 번호를 붙입니다.</value></data>
   <data name="main.otherFolder" xml:space="preserve"><value>다른 폴더</value></data>
   <data name="main.pagesExample" xml:space="preserve"><value>예: 1-3, 5</value></data>
+  <data name="main.pagesExampleRotate" xml:space="preserve"><value>비우면 모든 쪽 · 예: 1-3, 5</value></data>
+  <data name="main.pagesExampleSplit" xml:space="preserve"><value>비우면 한 쪽씩 · 예: 1-3, 4-6</value></data>
+  <data name="main.pagesToRotate" xml:space="preserve"><value>돌릴 쪽</value></data>
+  <data name="main.pagesToSplit" xml:space="preserve"><value>나눌 구간</value></data>
   <data name="main.pagesToTake" xml:space="preserve"><value>뽑을 쪽</value></data>
   <data name="main.paper" xml:space="preserve"><value>용지</value></data>
   <data name="main.pdfTools" xml:space="preserve"><value>PDF 정리</value></data>
@@ -134,6 +142,10 @@
   <data name="main.removeBg" xml:space="preserve"><value>배경 지우기</value></data>
   <data name="main.removeBgTip" xml:space="preserve"><value>사진 속 주인공만 남기고 배경을 투명하게 만듭니다. 이 PC에서 처리하며, 처음 한 번 작은 모델 파일(약 5MB)을 내려받습니다. PNG, WEBP처럼 투명을 지원하는 형식으로 저장하세요.</value></data>
   <data name="main.removeTip" xml:space="preserve"><value>목록에서 빼기 (파일은 지우지 않음)</value></data>
+  <data name="main.rotate180" xml:space="preserve"><value>180° 돌리기</value></data>
+  <data name="main.rotateDirection" xml:space="preserve"><value>방향</value></data>
+  <data name="main.rotateLeft" xml:space="preserve"><value>왼쪽으로 90°</value></data>
+  <data name="main.rotateRight" xml:space="preserve"><value>오른쪽으로 90°</value></data>
   <data name="main.sameFolder" xml:space="preserve"><value>원본과 같은 폴더</value></data>
   <data name="main.saveTo" xml:space="preserve"><value>저장 위치</value></data>
   <data name="main.size" xml:space="preserve"><value>크기</value></data>
@@ -151,11 +163,14 @@
   <data name="main.video480" xml:space="preserve"><value>아주 작게 (세로 480픽셀)</value></data>
   <data name="main.video720" xml:space="preserve"><value>작게 (세로 720픽셀)</value></data>
   <data name="main.videoSize" xml:space="preserve"><value>영상 크기</value></data>
-  <data name="note.combine" xml:space="preserve"><value>그림 {0}장을 파일 이름 순서로 PDF 한 파일에 넣습니다. 한 장이 한 쪽이 됩니다.</value></data>
+  <data name="note.combine" xml:space="preserve"><value>그림 {0}장을 목록 순서대로 PDF 한 파일에 넣습니다. 한 장이 한 쪽이 됩니다.</value></data>
   <data name="note.extract" xml:space="preserve"><value>적은 쪽만 적은 순서대로 모아 새 PDF를 만듭니다.</value></data>
   <data name="note.extractMany" xml:space="preserve"><value> 넣은 PDF마다 같은 쪽을 뽑습니다.</value></data>
-  <data name="note.merge" xml:space="preserve"><value>PDF {0}개를 파일 이름 순서로 이어 붙여 한 파일로 만듭니다.</value></data>
+  <data name="note.merge" xml:space="preserve"><value>PDF {0}개를 목록 순서대로 이어 붙여 한 파일로 만듭니다.</value></data>
+  <data name="note.rotate" xml:space="preserve"><value>쪽 방향을 돌린 새 PDF를 만듭니다.</value></data>
+  <data name="note.rotateMany" xml:space="preserve"><value> 넣은 PDF마다 같은 쪽을 돌립니다.</value></data>
   <data name="note.split" xml:space="preserve"><value>쪽마다 PDF 파일을 하나씩 만듭니다. 이름 뒤에 -1, -2처럼 쪽 번호가 붙습니다.</value></data>
+  <data name="note.splitRanges" xml:space="preserve"><value>적은 구간마다 PDF 파일을 하나씩 만듭니다. 이름 뒤에 _p1-3처럼 쪽 번호가 붙습니다.</value></data>
   <data name="notes.caption" xml:space="preserve"><value>바뀐 점</value></data>
   <data name="notes.dateFormat" xml:space="preserve"><value>yyyy년 M월 d일</value></data>
   <data name="notes.ok" xml:space="preserve"><value>확인</value></data>
@@ -179,6 +194,7 @@
   <data name="st.doneAll" xml:space="preserve"><value>완료 {0}개</value></data>
   <data name="st.doneFail" xml:space="preserve"><value>완료 {0}개, 못 바꾼 파일 {1}개</value></data>
   <data name="st.doneFailPdf" xml:space="preserve"><value>완료 {0}개, 못 한 파일 {1}개</value></data>
+  <data name="st.rotating" xml:space="preserve"><value>돌리는 중</value></data>
   <data name="st.sizeChange" xml:space="preserve"><value>{0}  ·  용량 {1}</value></data>
   <data name="st.etaHours" xml:space="preserve"><value>남은 시간 약 {0:0.#}시간</value></data>
   <data name="st.etaMinutes" xml:space="preserve"><value>남은 시간 약 {0}분</value></data>
@@ -199,9 +215,11 @@
   <data name="tool.extract" xml:space="preserve"><value>쪽 골라 뽑기</value></data>
   <data name="tool.extractTip" xml:space="preserve"><value>적은 쪽만 모아 새 PDF를 만듭니다.</value></data>
   <data name="tool.merge" xml:space="preserve"><value>한 PDF로 합치기</value></data>
-  <data name="tool.mergeTip" xml:space="preserve"><value>파일 이름 순서로 PDF들을 이어 붙여 한 파일로 만듭니다.</value></data>
-  <data name="tool.split" xml:space="preserve"><value>쪽마다 나누기</value></data>
-  <data name="tool.splitTip" xml:space="preserve"><value>한 쪽이 PDF 한 파일이 되도록 나눕니다.</value></data>
+  <data name="tool.mergeTip" xml:space="preserve"><value>목록 순서대로 PDF들을 이어 붙여 한 파일로 만듭니다.</value></data>
+  <data name="tool.rotate" xml:space="preserve"><value>쪽 회전</value></data>
+  <data name="tool.rotateTip" xml:space="preserve"><value>쪽을 90° 또는 180° 돌린 새 PDF를 만듭니다.</value></data>
+  <data name="tool.split" xml:space="preserve"><value>나누기</value></data>
+  <data name="tool.splitTip" xml:space="preserve"><value>한 쪽씩, 또는 적은 구간마다 PDF 파일로 나눕니다.</value></data>
   <data name="upd.busy" xml:space="preserve"><value>바꾸는 중에는 업데이트할 수 없습니다. 끝난 뒤 다시 눌러 주세요.</value></data>
   <data name="upd.checking" xml:space="preserve"><value>이미 확인하는 중입니다.</value></data>
   <data name="upd.download" xml:space="preserve"><value>받으러 가기</value></data>

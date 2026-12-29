@@ -88,7 +88,7 @@ Convert anyway?</value></data>
   <data name="main.cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="main.clearAll" xml:space="preserve"><value>Clear all</value></data>
   <data name="main.close" xml:space="preserve"><value>Close</value></data>
-  <data name="main.combinePdf" xml:space="preserve"><value>Combine into one PDF file (in file name order)</value></data>
+  <data name="main.combinePdf" xml:space="preserve"><value>Combine into one PDF file (in list order)</value></data>
   <data name="main.convert" xml:space="preserve"><value>Convert</value></data>
   <data name="main.delete" xml:space="preserve"><value>Delete</value></data>
   <data name="main.dropHere" xml:space="preserve"><value>Drop your files here</value></data>
@@ -110,12 +110,20 @@ Convert anyway?</value></data>
   <data name="main.longSide2560" xml:space="preserve"><value>Longest side 2560 px</value></data>
   <data name="main.longSide3840" xml:space="preserve"><value>Longest side 3840 px</value></data>
   <data name="main.longSide800" xml:space="preserve"><value>Longest side 800 px</value></data>
+  <data name="main.moveDown" xml:space="preserve"><value>↓ Down (Alt+↓)</value></data>
+  <data name="main.moveDownTip" xml:space="preserve"><value>Moves the selected file down one place. You can also drag files.</value></data>
+  <data name="main.moveUp" xml:space="preserve"><value>↑ Up (Alt+↑)</value></data>
+  <data name="main.moveUpTip" xml:space="preserve"><value>Moves the selected file up one place. You can also drag files.</value></data>
   <data name="main.openFolder" xml:space="preserve"><value>Open folder</value></data>
   <data name="main.openWhenDone" xml:space="preserve"><value>Open the folder when finished</value></data>
   <data name="main.orientation" xml:space="preserve"><value>Orientation</value></data>
   <data name="main.originalSafe" xml:space="preserve"><value>Original files stay untouched; new files are created. If the name exists, a number is added.</value></data>
   <data name="main.otherFolder" xml:space="preserve"><value>Other folder</value></data>
   <data name="main.pagesExample" xml:space="preserve"><value>e.g. 1-3, 5</value></data>
+  <data name="main.pagesExampleRotate" xml:space="preserve"><value>blank = all pages · e.g. 1-3, 5</value></data>
+  <data name="main.pagesExampleSplit" xml:space="preserve"><value>blank = every page · e.g. 1-3, 4-6</value></data>
+  <data name="main.pagesToRotate" xml:space="preserve"><value>Pages to rotate</value></data>
+  <data name="main.pagesToSplit" xml:space="preserve"><value>Ranges</value></data>
   <data name="main.pagesToTake" xml:space="preserve"><value>Pages to extract</value></data>
   <data name="main.paper" xml:space="preserve"><value>Paper</value></data>
   <data name="main.pdfTools" xml:space="preserve"><value>PDF tools</value></data>
@@ -134,6 +142,10 @@ Convert anyway?</value></data>
   <data name="main.removeBg" xml:space="preserve"><value>Remove background</value></data>
   <data name="main.removeBgTip" xml:space="preserve"><value>Keeps only the subject of the photo and makes the background transparent. It runs on this PC and downloads a small model file (about 5 MB) the first time. Save to a format that supports transparency, such as PNG or WEBP.</value></data>
   <data name="main.removeTip" xml:space="preserve"><value>Remove from the list (the file is not deleted)</value></data>
+  <data name="main.rotate180" xml:space="preserve"><value>180°</value></data>
+  <data name="main.rotateDirection" xml:space="preserve"><value>Turn</value></data>
+  <data name="main.rotateLeft" xml:space="preserve"><value>90° left</value></data>
+  <data name="main.rotateRight" xml:space="preserve"><value>90° right</value></data>
   <data name="main.sameFolder" xml:space="preserve"><value>Same folder as the original</value></data>
   <data name="main.saveTo" xml:space="preserve"><value>Save to</value></data>
   <data name="main.size" xml:space="preserve"><value>Size</value></data>
@@ -151,11 +163,14 @@ Convert anyway?</value></data>
   <data name="main.video480" xml:space="preserve"><value>Very small (480 px tall)</value></data>
   <data name="main.video720" xml:space="preserve"><value>Small (720 px tall)</value></data>
   <data name="main.videoSize" xml:space="preserve"><value>Video size</value></data>
-  <data name="note.combine" xml:space="preserve"><value>Puts {0} pictures into one PDF in file name order. Each picture becomes one page.</value></data>
+  <data name="note.combine" xml:space="preserve"><value>Puts {0} pictures into one PDF in list order. Each picture becomes one page.</value></data>
   <data name="note.extract" xml:space="preserve"><value>Collects only the pages you enter, in that order, into a new PDF.</value></data>
   <data name="note.extractMany" xml:space="preserve"><value> The same pages are taken from each PDF.</value></data>
-  <data name="note.merge" xml:space="preserve"><value>Joins {0} PDFs in file name order into a single file.</value></data>
+  <data name="note.merge" xml:space="preserve"><value>Joins {0} PDFs in list order into a single file.</value></data>
+  <data name="note.rotate" xml:space="preserve"><value>Creates a new PDF with the pages turned.</value></data>
+  <data name="note.rotateMany" xml:space="preserve"><value> The same pages are turned in each PDF.</value></data>
   <data name="note.split" xml:space="preserve"><value>Creates one PDF per page. The page number (-1, -2...) is added to the name.</value></data>
+  <data name="note.splitRanges" xml:space="preserve"><value>Creates one PDF for each range you enter. The pages (_p1-3) are added to the name.</value></data>
   <data name="notes.caption" xml:space="preserve"><value>What's new</value></data>
   <data name="notes.dateFormat" xml:space="preserve"><value>MMMM d, yyyy</value></data>
   <data name="notes.ok" xml:space="preserve"><value>OK</value></data>
@@ -179,6 +194,7 @@ Convert anyway?</value></data>
   <data name="st.doneAll" xml:space="preserve"><value>{0} done</value></data>
   <data name="st.doneFail" xml:space="preserve"><value>{0} done, {1} could not be converted</value></data>
   <data name="st.doneFailPdf" xml:space="preserve"><value>{0} done, {1} failed</value></data>
+  <data name="st.rotating" xml:space="preserve"><value>Rotating</value></data>
   <data name="st.sizeChange" xml:space="preserve"><value>{0}  ·  Size {1}</value></data>
   <data name="st.etaHours" xml:space="preserve"><value>About {0:0.#} h left</value></data>
   <data name="st.etaMinutes" xml:space="preserve"><value>About {0} min left</value></data>
@@ -199,9 +215,11 @@ Convert anyway?</value></data>
   <data name="tool.extract" xml:space="preserve"><value>Extract pages</value></data>
   <data name="tool.extractTip" xml:space="preserve"><value>Collects only the pages you enter into a new PDF.</value></data>
   <data name="tool.merge" xml:space="preserve"><value>Merge into one PDF</value></data>
-  <data name="tool.mergeTip" xml:space="preserve"><value>Joins the PDFs in file name order into a single file.</value></data>
-  <data name="tool.split" xml:space="preserve"><value>Split into pages</value></data>
-  <data name="tool.splitTip" xml:space="preserve"><value>Splits it so that each page becomes its own PDF.</value></data>
+  <data name="tool.mergeTip" xml:space="preserve"><value>Joins the PDFs in list order into a single file.</value></data>
+  <data name="tool.rotate" xml:space="preserve"><value>Rotate pages</value></data>
+  <data name="tool.rotateTip" xml:space="preserve"><value>Creates a new PDF with pages turned by 90° or 180°.</value></data>
+  <data name="tool.split" xml:space="preserve"><value>Split</value></data>
+  <data name="tool.splitTip" xml:space="preserve"><value>Splits into one PDF per page, or one per range you enter.</value></data>
   <data name="upd.busy" xml:space="preserve"><value>You cannot update while converting. Press it again when it is finished.</value></data>
   <data name="upd.checking" xml:space="preserve"><value>Already checking.</value></data>
   <data name="upd.download" xml:space="preserve"><value>Download</value></data>

@@ -1,11 +1,15 @@
-﻿using DdoddoConvert.Core;
+﻿using DdoddoConvert.Cli;
+using DdoddoConvert.Core;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-if (args.Length == 0)
+if (args.Length == 0 || PdfCommand.IsHelp(args[0]) && !File.Exists(args[0]))
 {
-    Console.WriteLine("usage: ddcv <file> [target-ext] [output-folder]");
-    return 2;
+    Console.WriteLine(PdfCommand.Usage);
+    return args.Length == 0 ? 2 : 0;
 }
+// "pdf" is the PDF tools, unless it is the name of a file to look at or convert.
+if (args[0] == "pdf" && (!File.Exists(args[0]) || args.Length > 1 && args[1] is "merge" or "split" or "extract" or "rotate"))
+    return await PdfCommand.RunAsync(args[1..], Console.Out);
 
 var file = FormatDetector.Detect(args[0]);
 if (file.Format is null)

@@ -28,7 +28,7 @@ public partial class MainWindow
         applyingSettings = true;
         try
         {
-            foreach (var box in new[] { ThemeBox, LanguageBox, SizeBox, QualityBox, VideoSizeBox, OrientationBox, FitBox, PaperBox })
+            foreach (var box in new[] { ThemeBox, LanguageBox, SizeBox, QualityBox, VideoSizeBox, OrientationBox, FitBox, PaperBox, RotateBox })
             {
                 int i = box.SelectedIndex;
                 box.SelectedIndex = -1;
